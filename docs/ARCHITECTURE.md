@@ -202,7 +202,7 @@ origins.
 
 ## Database
 
-PostgreSQL 18. The schema (`backend/schema.sql`) is embedded in the binary
+PostgreSQL 19. The schema (`backend/schema.sql`) is embedded in the binary
 and applied at every start; all statements are idempotent, so starting a
 newer version upgrades the schema in place.
 

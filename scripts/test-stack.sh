@@ -59,7 +59,7 @@ up() {
   docker run -d --name "$DB" --network "$NET" --network-alias db \
     --tmpfs /var/lib/postgresql:rw,size=768m \
     -e POSTGRES_USER=driftband -e POSTGRES_PASSWORD=stacktest -e POSTGRES_DB=driftband \
-    postgres:18-alpine >/dev/null
+    postgres:19-alpine >/dev/null
   until docker exec "$DB" pg_isready -U driftband >/dev/null 2>&1; do sleep 1; done
 
   # The stand-in single sign-on provider; it is ready when its certificate

@@ -11,6 +11,13 @@
 # `docker compose up`, while the old database container is still running.
 # Nothing is deleted: the old data directory and the dump file stay until
 # you remove them.
+#
+# From PostgreSQL 18 on, the official image keeps the data of every major
+# version in its own directory of the one volume and refuses to start a new
+# version while another version's directory is there. The old directory is
+# therefore renamed (".before-upgrade" is appended) before the new server
+# starts. To go back: stop the database, remove the new directory, rename
+# the old one back and restore the old image tag.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -26,6 +33,7 @@ old=$(sql 'show server_version_num') || { echo "the old database container is no
 new=$(dc run --rm --no-deps -T --entrypoint postgres db --version 2>/dev/null | sed -n 's/.* \([0-9][0-9]*\)\..*/\1/p')
 old=$(major "$old")
 [ -n "$new" ] || { echo "cannot read the PostgreSQL version of the db image" >&2; exit 2; }
+olddata=$(dc exec -T db sh -c 'printf %s "$PGDATA"')
 if [ "$old" -ge "$new" ]; then
   echo "the database already runs PostgreSQL $old: nothing to do"
   exit 0
@@ -44,6 +52,15 @@ before=$(sql "$COUNTS")
 echo "==> replacing the database container"
 dc stop db >/dev/null 2>&1
 dc rm -f db >/dev/null 2>&1
+kept=$olddata
+case $olddata in
+  /var/lib/postgresql/*/docker)
+    kept=$olddata.before-upgrade
+    echo "==> keeping the old data as $kept"
+    dc run --rm --no-deps -T --user root --entrypoint sh db -c 'mv "$1" "$2"' sh "$olddata" "$kept" >/dev/null 2>&1 \
+      || { echo "cannot rename the old data directory; nothing was changed, start the old version again" >&2; exit 1; }
+    ;;
+esac
 dc up -d db >/dev/null 2>&1
 # the image's first start runs a temporary server on the socket only; wait
 # for the real one, which also listens on TCP
@@ -65,12 +82,12 @@ sql 'analyze' >/dev/null
 after=$(sql "$COUNTS")
 if [ "$before" != "$after" ]; then
   echo "row counts differ after the restore; the application stays stopped." >&2
-  echo "The old data is untouched and the dump is in $DUMP." >&2
+  echo "The old data is untouched ($kept) and the dump is in $DUMP." >&2
   exit 1
 fi
 echo "==> $(echo "$after" | wc -l | tr -d ' ') tables restored, row counts match"
 
 echo "==> starting the application"
 dc up -d >/dev/null 2>&1
-echo "done: PostgreSQL $new. The old data directory is still in place; remove"
-echo "it and the dump ($DUMP) once you are satisfied."
+echo "done: PostgreSQL $new. The old data is still in the volume ($kept);"
+echo "remove it and the dump ($DUMP) once you are satisfied."

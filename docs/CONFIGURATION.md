@@ -457,9 +457,11 @@ repository) and run `docker compose up -d`. The schema is upgraded at
 start. Read the [changelog](../CHANGELOG.md) first.
 
 **PostgreSQL major version.** A new major version cannot read the old data
-directory. After changing the `postgres` image tag, and before the next
-`docker compose up`, run this from a checkout of the repository while the
-old database container is still running:
+directory, and from PostgreSQL 18 on the image refuses to start while the
+data of another version is in its volume. So after changing the `postgres`
+image tag, and before the next `docker compose up`, run this from a
+checkout of the repository while the old database container is still
+running:
 
 ```bash
 scripts/upgrade-postgres.sh
@@ -467,5 +469,7 @@ scripts/upgrade-postgres.sh
 
 It stops the application, dumps the database to `backups/`, starts the new
 PostgreSQL, restores the dump, compares the row count of every table and
-starts the application again. The old data and the dump are kept until you
-remove them.
+starts the application again. Nothing is deleted: the dump stays in
+`backups/`, and the old data stays in the volume, renamed (for example
+`18/docker.before-upgrade`), until you remove them. An installation can
+also stay on its PostgreSQL version: keep the image tag it runs with.

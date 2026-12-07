@@ -6,7 +6,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-07
+
+### Security
+- The image is rebuilt on Alpine 3.25 with the current packages, which
+  brings the security fixes of OpenSSL and BusyBox that came out after
+  0.2.0. Nothing in Driftband's own code was affected.
+
 ### Changed
+- The compose file, the documentation and the tests use PostgreSQL 19.
+  PostgreSQL 18 keeps working: an existing installation needs no change.
+  To move one to PostgreSQL 19, change the image tag and run
+  `scripts/upgrade-postgres.sh` before the next `docker compose up` (see
+  Upgrading in the configuration guide). Without that step PostgreSQL 19
+  does not start: it refuses a volume that holds the data of version 18.
+
+### Fixed
+- `scripts/upgrade-postgres.sh` could not upgrade from PostgreSQL 18: the
+  new server refused to start next to the old version's data directory.
+  The script now sets that directory aside (renamed, not deleted) before
+  it starts the new server.
 - Dependencies: golang-jwt 5.4.0 and golang.org/x/crypto 0.60.0;
   Playwright 1.65.2 for the browser tests.
 
@@ -114,7 +133,8 @@ First public release.
 - Test suite on four layers: backend with the security matrix over every
   API route, supply chain scanning, browser tests and OWASP ZAP.
 
-[Unreleased]: https://github.com/lukmorawski/driftband/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/lukmorawski/driftband/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/lukmorawski/driftband/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/lukmorawski/driftband/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/lukmorawski/driftband/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/lukmorawski/driftband/releases/tag/v0.1.0

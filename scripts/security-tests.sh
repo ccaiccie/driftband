@@ -14,7 +14,7 @@ trap cleanup EXIT INT TERM
 
 docker network create "$id" >/dev/null
 docker run -d --rm --name "$id-db" --network "$id" \
-  -e POSTGRES_PASSWORD=sectest postgres:18-alpine >/dev/null
+  -e POSTGRES_PASSWORD=sectest postgres:19-alpine >/dev/null
 until docker exec "$id-db" pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done
 
 # fping is installed so a real probe cycle is part of the suite (the test

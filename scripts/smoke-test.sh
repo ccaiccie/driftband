@@ -23,7 +23,7 @@ docker network create "$id" >/dev/null
 docker run -d --name "$id-db" --network "$id" --network-alias db \
   --tmpfs /var/lib/postgresql:rw,size=256m \
   -e POSTGRES_USER=driftband -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=driftband \
-  postgres:18-alpine >/dev/null
+  postgres:19-alpine >/dev/null
 until docker exec "$id-db" pg_isready -q -h 127.0.0.1 -U driftband 2>/dev/null; do sleep 1; done
 
 docker run -d --name "$id-app" --network "$id" \

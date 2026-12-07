@@ -33,7 +33,7 @@ docker compose up -d
 ```yaml
 services:
   db:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: driftband
@@ -47,7 +47,7 @@ services:
       retries: 10
 
   driftband:
-    image: lukmorawski/driftband:0.2.0
+    image: lukmorawski/driftband:0.2.1
     restart: unless-stopped
     depends_on:
       db:
@@ -97,7 +97,7 @@ Releases follow [Semantic Versioning](https://semver.org). Platforms: `linux/amd
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DATABASE_URL` | (required) | PostgreSQL connection string (PostgreSQL 18 recommended) |
+| `DATABASE_URL` | (required) | PostgreSQL connection string (PostgreSQL 19 recommended) |
 | `LISTEN` | `:8080` | HTTP listen address |
 | `SECRET_KEY` | generated, stored in the database | 32-byte key (hex or base64) that encrypts notification channels and two-factor secrets; set it (as above) to keep the key out of the database, and keep it: without it channels and enrolled second factors cannot be read |
 | `APP_URL` | (none) | Public URL of the instance: linked from notifications, and the address security keys and passkeys are bound to |
@@ -127,7 +127,7 @@ leaves a sign-in form and nothing else for visitors.
   default for containers, set explicitly above).
 - Works with a read-only root filesystem and `no-new-privileges`.
 - Every image ships with an SBOM and build provenance attestations
-  (`docker buildx imagetools inspect lukmorawski/driftband:0.2.0 --format '{{ json .SBOM }}'`).
+  (`docker buildx imagetools inspect lukmorawski/driftband:0.2.1 --format '{{ json .SBOM }}'`).
 - Argon2id passwords, single sign-on with OpenID Connect (PKCE, verified
   ID tokens, accounts connected explicitly and never matched by email),
   two-factor authentication (security keys, passkeys, TOTP), rate-limited
@@ -141,7 +141,7 @@ leaves a sign-in form and nothing else for visitors.
 the application is serving and its database answers, and `503` otherwise.
 It needs no session; point your load balancer and monitoring at it. The
 image's built-in `HEALTHCHECK` uses the same endpoint. `docker run --rm
-lukmorawski/driftband:0.2.0 --version` prints the version.
+lukmorawski/driftband:0.2.1 --version` prints the version.
 
 ## Responsible use
 

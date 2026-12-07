@@ -44,7 +44,7 @@ RUN esbuild main.js --bundle --format=esm --minify --legal-comments=inline --log
  && sh /web-version.sh /web
 
 # ---- runtime ----
-FROM alpine:3.24
+FROM alpine:3.25
 
 ARG VERSION=dev
 ARG REVISION=unknown

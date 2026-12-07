@@ -76,7 +76,7 @@ summary() {
         "$(head -n 1 "$RUN/backend/gosec.txt" 2>/dev/null)" \
         "$(grep -qE '^No vulnerabilities found' "$RUN/backend/govulncheck.txt" 2>/dev/null && echo clean || grep -cE '^Vulnerability #' "$RUN/backend/govulncheck.txt" 2>/dev/null | sed 's/$/ findings/')" ;;
     supply)
-      tr '\n' ';' < "$RUN/supply/trivy-summary.txt" 2>/dev/null | sed 's/  */ /g; s/;$//'; printf '; gitleaks: %s' "$(grep -q '^ok' "$RUN/supply.log" && echo clean || echo leaks)" ;;
+      tr '\n' ';' < "$RUN/supply/trivy-summary.txt" 2>/dev/null | sed 's/  */ /g; s/;$//'; printf '; gitleaks: %s' "$(grep -q '^leaks found' "$RUN/supply.log" && echo leaks || echo clean)" ;;
     frontend)
       python3 - "$RUN/e2e/results.json" <<'EOF' 2>/dev/null || echo "no results.json"
 import json, sys

@@ -11,7 +11,7 @@ scripts/test-all.sh
 | Layer | Script | What it checks |
 |---|---|---|
 | Backend | `scripts/test-backend.sh` | gofmt, go vet, the Go test suite with coverage (every API route through the security matrix, feature rules, the measurement pipeline), gosec static analysis, govulncheck against the Go vulnerability database |
-| Supply chain | `scripts/test-supply-chain.sh` | Trivy on the container image and the repository (OS packages, Go modules, Dockerfile and compose misconfigurations, secrets in files), gitleaks on the git history |
+| Supply chain | `scripts/test-supply-chain.sh` | Trivy on the container image and the repository (OS packages, Go modules, Dockerfile and compose misconfigurations, secrets in files), gitleaks on the git history and on the work tree, files not yet committed included |
 | Frontend | `scripts/test-frontend.sh` | Playwright in Chromium against a throwaway instance: module tests of `web/js` in the real browser, end-to-end flows through the UI, browser-side security checks |
 | OWASP | `scripts/test-owasp.sh` | OWASP ZAP against the throwaway instance, signed in: a crawl of the application (classic and client spider) with the passive rules, then the JSON API from `tests/owasp/openapi.yaml` with the active API rules; `--active` adds the active scan of the crawled pages as well |
 

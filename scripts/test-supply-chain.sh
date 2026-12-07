@@ -1,8 +1,9 @@
 #!/usr/bin/env sh
 # Supply-chain stage: the container image (OS packages and Go modules), the
 # repository (dependency files, misconfigured Dockerfile and compose, secrets
-# in files) and the git history (leaked secrets). Needs only Docker. Output
-# goes to the directory given as $1 (default: ./reports/supply-chain).
+# in files), the git history and the work tree (leaked secrets). Needs only
+# Docker. Output goes to the directory given as $1 (default:
+# ./reports/supply-chain).
 #
 #   scripts/test-supply-chain.sh [outdir] [image]
 #
@@ -62,13 +63,28 @@ sys.exit(1 if blocking else 0)
 EOF
 cat "$OUT/trivy-summary.txt"
 
-echo "==> gitleaks (secrets in the git history and the work tree)"
+echo "==> gitleaks (secrets in the git history)"
 if docker run --rm -v "$PWD:/repo:ro" -v "$OUT:/out" zricethezav/gitleaks:latest \
      git --redact --no-banner --config /repo/.gitleaks.toml --report-format json --report-path /out/gitleaks.json /repo > "$OUT/gitleaks.txt" 2>&1; then
-  echo "ok: no leaks"
+  echo "history: no leaks"
 else
   status=1
-  echo "leaks found (details in gitleaks.json, values redacted):"; tail -n 5 "$OUT/gitleaks.txt"
+  echo "leaks found in the history (details in gitleaks.json, values redacted):"; tail -n 5 "$OUT/gitleaks.txt"
+fi
+
+# The history scan sees commits only. What is about to be committed is
+# scanned as files: everything git tracks plus new files it does not ignore
+# (so a local .env, which is ignored, is not read).
+echo "==> gitleaks (secrets in the work tree, new files included)"
+tree=$(mktemp -d)
+trap 'rm -rf "$tree"' EXIT
+git ls-files -co --exclude-standard -z | tar --null --ignore-failed-read -T - -cf - 2>/dev/null | tar -xf - -C "$tree"
+if docker run --rm -v "$tree:/repo:ro" -v "$OUT:/out" -w /repo zricethezav/gitleaks:latest \
+     detect --no-git --source . --redact --no-banner --config .gitleaks.toml --report-format json --report-path /out/gitleaks-tree.json > "$OUT/gitleaks-tree.txt" 2>&1; then
+  echo "work tree: no leaks"
+else
+  status=1
+  echo "leaks found in the work tree (details in gitleaks-tree.json, values redacted):"; tail -n 5 "$OUT/gitleaks-tree.txt"
 fi
 
 exit $status

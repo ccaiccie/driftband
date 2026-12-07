@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- Dependencies: golang-jwt 5.4.0 and golang.org/x/crypto 0.60.0;
+  Playwright 1.65.2 for the browser tests.
+
 ## [0.2.0] - 2026-11-27
 
 ### Added

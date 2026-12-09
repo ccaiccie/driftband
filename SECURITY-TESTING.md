@@ -174,6 +174,24 @@ Specific checks:
   delivery; the fields the template reads cannot be forged through host
   or rule names; Zabbix receives every change of an alert's state exactly
   once and nothing else.
+- **Maintenance windows**: only owners and admins create, change and
+  delete them, within their own organization and its nodes; a window
+  covers exactly its scope (a folder with its subtree, never another
+  organization's hosts), and a covered host is not evaluated: nothing is
+  sent to any channel until the window ends.
+- **Acknowledgements**: only an alert that is firing can be acknowledged,
+  once, by a member of its organization; the note is one line and is
+  escaped per channel; another organization gets 404 for the alert.
+- **Route tracing**: the program is run with fixed options and the stored,
+  validated address as a single argument after `--`; its output is parsed
+  strictly (hop number, address, time) and nothing else is stored or
+  shown; a host is traced at most once per pause, a few traces run at a
+  time, and only the newest are kept; only hosts of the caller's
+  organization can be traced or listed.
+- **Interface preferences**: a user changes only their own, only to the
+  listed values (unknown fields and values are refused), the change is
+  audited, and whatever is stored is reduced to those values before it is
+  passed on to the browser.
 - **Health endpoint**: answers without a session with nothing but the
   state of the application and its database, is never cached, and turns
   503 without leaking the database error.

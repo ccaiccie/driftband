@@ -37,6 +37,7 @@ type App struct {
 
 	captcha *turnstile // Cloudflare Turnstile on the public forms; nil = off
 	sso     *sso       // single sign-on providers (sso.go); nil = none configured
+	tracer  *tracer    // route tracing (trace.go); nil = turned off or not installed
 }
 
 func newApp(db *pgxpool.Pool, pm *proberMgr) *App {
@@ -49,7 +50,7 @@ func newApp(db *pgxpool.Pool, pm *proberMgr) *App {
 		sealer: s, appURL: appURL, telegramAPI: "https://api.telegram.org",
 		retryDelay: 5 * time.Second, testMode: parseBoolEnv(os.Getenv("TEST_INSTANCE")),
 		captcha: turnstileFromEnv(), sso: ssoFromEnv(appURL),
-		privateTargets: parseBoolEnv(os.Getenv("NOTIFY_PRIVATE_TARGETS"))}
+		privateTargets: parseBoolEnv(os.Getenv("NOTIFY_PRIVATE_TARGETS")), tracer: tracerFromEnv()}
 }
 
 // parseTrustedProxies reads a comma-separated list of CIDRs or addresses.

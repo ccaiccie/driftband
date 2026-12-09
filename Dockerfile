@@ -64,11 +64,13 @@ LABEL org.opencontainers.image.title="Driftband" \
 # fping needs no privileges: it uses unprivileged ICMP sockets, allowed by
 # net.ipv4.ping_group_range (Docker's default for containers). Alpine ships it
 # with the cap_net_raw file capability, which would make it fail to start
-# under `cap_drop: ALL`, so that capability is removed. The app runs as a
-# fixed non-root user and only reads its own files. The base image's
-# packages are upgraded so a build picks up Alpine's security fixes.
+# under `cap_drop: ALL`, so that capability is removed. traceroute (route
+# tracing, in its ICMP mode) uses the same kind of socket and has no file
+# capability. The app runs as a fixed non-root user and only reads its own
+# files. The base image's packages are upgraded so a build picks up Alpine's
+# security fixes.
 RUN apk upgrade --no-cache \
- && apk add --no-cache fping ca-certificates tzdata \
+ && apk add --no-cache fping traceroute ca-certificates tzdata \
  && apk add --no-cache --virtual .setcap libcap-utils \
  && setcap -r /usr/sbin/fping \
  && apk del .setcap \

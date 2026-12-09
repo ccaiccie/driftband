@@ -70,7 +70,9 @@ opens no problem. Then add the channel to your alert rules.
 - Zabbix follows the state of the alert, not the messages Driftband sends
   to people. It gets every "alerting" and every "recovered", also from a
   rule with recovery notices turned off and while a host is flapping;
-  reminders are not sent.
+  reminders and acknowledgements are not sent. A host inside a Driftband
+  maintenance window is not evaluated, so nothing changes in Zabbix either
+  until the window ends.
 - Problems carry the tags `source: driftband`, `scope: availability` or
   `scope: performance`, and `alert` with the rule and the host. A recovery
   closes the problem with the same `alert` tag.
@@ -96,6 +98,7 @@ One value of the item `driftband.alert` per change of state, a JSON object:
 | `host`, `address` | the host as named in Driftband, and what is probed |
 | `rule`, `organization` | the alert rule and the organization it belongs to |
 | `value`, `threshold`, `unit` | the measurement that changed the state and the rule's threshold |
+| `route` | where the route to the host stops and whether the path changed, when the rule traces the route |
 | `url` | the address of the Driftband instance |
 
 The history of the item keeps the values for 90 days, so you can build

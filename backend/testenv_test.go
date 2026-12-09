@@ -136,6 +136,7 @@ func newEnv(t *testing.T) *env {
 	app.appURL = testOrigin // the address security keys and passkeys are bound to
 	idp := newMockIdP(t)
 	app.sso = idp.sso()
+	app.tracer = newTracer(fakeTraceroute(t), 1)
 	landing := t.TempDir()
 	_ = os.MkdirAll(landing+"/about", 0o755)
 	_ = os.MkdirAll(landing+"/assets/img", 0o755)

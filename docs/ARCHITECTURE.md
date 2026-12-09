@@ -20,7 +20,8 @@ binary.
   |       |             per host and cycle) --------------------> your hosts
   |  rollup worker                            |
   |  alert evaluator --> notification senders -----> Telegram, Slack,
-  |  housekeeper                              |      Teams, SMTP, Zabbix
+  |       \----------> traceroute (on alert) |      Teams, SMTP, Zabbix
+  |  housekeeper                              |
   +-----------------------|-------------------+
                           v
                      PostgreSQL
@@ -87,6 +88,21 @@ value has stayed under a lower recovery threshold for the recovery time
 (hysteresis). Repeated changes within a window mark the pair as flapping:
 one message is sent and further ones are held back until the state is
 stable. A period without samples neither fires nor resolves.
+
+**Maintenance windows and acknowledgements** (`maintenance.go`). A host
+inside an active window is left out of the evaluation altogether, so
+nothing fires, recovers or reminds for it, and its hold times start over
+when the window ends. An acknowledgement marks one firing alert as taken:
+the rule's channels are told once, reminders stop, and it is cleared when
+the alert recovers.
+
+**Route tracing** (`trace.go`). A rule with the option on traces the route
+to the host when its state changes: `traceroute` in ICMP mode, as a
+separate process without privileges, one probe per hop. The alert carries
+where the answers stop and, compared with the last trace that reached the
+host, where the path changed. Traces can also be asked for per host; they
+are rate limited, and the operator can cut off the first hops
+(`TRACE_FIRST_HOP`) or turn tracing off.
 
 **Notification channels** (`notify.go`) are Telegram, Slack, Microsoft
 Teams (Workflows webhook), email over SMTP with a password or OAuth 2.0
@@ -194,8 +210,11 @@ Optionally a static website can be served under `/main` (`LANDING_DIR`).
 
 `web/main.js` is the entry point; `web/js/api.js` wraps the API,
 `web/js/ui.js` holds the small DOM helper everything is built with, and
-each screen is one module in `web/js/views/` (dashboard, alerts,
-notifications, settings, usage, administration, sign-in, help). The only
+each screen is one module in `web/js/views/` (dashboard and its host
+menu, alerts, notifications, settings, usage, administration, sign-in,
+help). Interface preferences (the layout and order of the host menu) are
+kept with the account (`users.prefs`); what is open in the menu and the
+node visited last stay in the browser. The only
 third-party code in the browser is uPlot and a QR code generator, both
 vendored in `web/vendor/`; the interface makes no requests to other
 origins.
@@ -214,6 +233,7 @@ newer version upgrades the schema in place.
 | `probe_profiles`, `nodes` | probe settings and the tree of folders and hosts |
 | `samples`, `sample_rollups`, `rollup_state` | measurements and their summaries |
 | `alert_rules`, `alert_state`, `notify_channels`, `notify_log` | alerting |
+| `maintenance_windows`, `host_traces` | planned work, traced routes |
 | `audit_log`, `db_size_history`, `app_settings` | audit trail, storage trend, instance settings |
 
 The two measurement tables have their own autovacuum settings so that the

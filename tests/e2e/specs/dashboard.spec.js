@@ -151,6 +151,10 @@ test.describe("dashboard @e2e", () => {
     await page.locator(".card button", { hasText: "Import" }).click();
     await expect(page.locator(".toast.ok", { hasText: "Imported 1 folders and 2 hosts" }).last()).toBeVisible();
     await page.goto("/#/dashboard");
+    // the imported folder is closed like every folder; opening it shows the hosts
+    await expect(page.locator(".tree-row .tname")).toHaveCount(1);
+    await expect(page.locator(".tree-row .tcount")).toHaveText("2");
+    await page.locator(".tree-row").first().click();
     await expect(page.locator(".tree-row .tname")).toHaveCount(3);
     const tree = await (await page.request.get("/api/tree")).json();
     expect(tree).toHaveLength(1);

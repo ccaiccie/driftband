@@ -47,7 +47,10 @@ type alertRule struct {
 	FlapTransitions   int     `json:"flap_transitions"`
 	FlapWindowMinutes int     `json:"flap_window_minutes"`
 	ChannelIDs        []int64 `json:"channel_ids"`
-	orgID             int64
+	// Trace the route to the host when the rule starts alerting for it
+	// (and again when it recovers, for the next comparison).
+	TraceOnAlert bool `json:"trace_on_alert"`
+	orgID        int64
 }
 
 func (rl *alertRule) validate() error {
@@ -115,7 +118,7 @@ func (a *App) checkRuleRefs(ctx context.Context, orgID int64, rl *alertRule) err
 }
 
 const ruleCols = `id, name, enabled, node_id, metric, threshold, recover_threshold, for_minutes, recover_minutes,
-	notify_recovery, repeat_minutes, flap_transitions, flap_window_minutes, channel_ids, org_id`
+	notify_recovery, repeat_minutes, flap_transitions, flap_window_minutes, channel_ids, trace_on_alert, org_id`
 
 type scanner interface{ Scan(...any) error }
 
@@ -123,7 +126,7 @@ func scanRule(s scanner) (*alertRule, error) {
 	var rl alertRule
 	err := s.Scan(&rl.ID, &rl.Name, &rl.Enabled, &rl.NodeID, &rl.Metric, &rl.Threshold, &rl.RecoverThreshold,
 		&rl.ForMinutes, &rl.RecoverMinutes, &rl.NotifyRecovery, &rl.RepeatMinutes, &rl.FlapTransitions,
-		&rl.FlapWindowMinutes, &rl.ChannelIDs, &rl.orgID)
+		&rl.FlapWindowMinutes, &rl.ChannelIDs, &rl.TraceOnAlert, &rl.orgID)
 	if rl.ChannelIDs == nil {
 		rl.ChannelIDs = []int64{}
 	}
@@ -170,10 +173,10 @@ func (a *App) handleCreateRule(w http.ResponseWriter, r *http.Request) {
 	}
 	err := a.db.QueryRow(ctx, `
 		INSERT INTO alert_rules (org_id, name, enabled, node_id, metric, threshold, recover_threshold, for_minutes,
-		  recover_minutes, notify_recovery, repeat_minutes, flap_transitions, flap_window_minutes, channel_ids)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+		  recover_minutes, notify_recovery, repeat_minutes, flap_transitions, flap_window_minutes, channel_ids, trace_on_alert)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
 		u.OrgID, in.Name, in.Enabled, in.NodeID, in.Metric, in.Threshold, in.RecoverThreshold, in.ForMinutes,
-		in.RecoverMinutes, in.NotifyRecovery, in.RepeatMinutes, in.FlapTransitions, in.FlapWindowMinutes, in.ChannelIDs).Scan(&in.ID)
+		in.RecoverMinutes, in.NotifyRecovery, in.RepeatMinutes, in.FlapTransitions, in.FlapWindowMinutes, in.ChannelIDs, in.TraceOnAlert).Scan(&in.ID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "insert failed")
 		return
@@ -216,10 +219,10 @@ func (a *App) handleUpdateRule(w http.ResponseWriter, r *http.Request) {
 	if _, err := a.db.Exec(ctx, `
 		UPDATE alert_rules SET name=$1, enabled=$2, node_id=$3, metric=$4, threshold=$5, recover_threshold=$6,
 		  for_minutes=$7, recover_minutes=$8, notify_recovery=$9, repeat_minutes=$10, flap_transitions=$11,
-		  flap_window_minutes=$12, channel_ids=$13
-		WHERE id=$14 AND org_id=$15`,
+		  flap_window_minutes=$12, channel_ids=$13, trace_on_alert=$14
+		WHERE id=$15 AND org_id=$16`,
 		in.Name, in.Enabled, in.NodeID, in.Metric, in.Threshold, in.RecoverThreshold, in.ForMinutes, in.RecoverMinutes,
-		in.NotifyRecovery, in.RepeatMinutes, in.FlapTransitions, in.FlapWindowMinutes, in.ChannelIDs, id, u.OrgID); err != nil {
+		in.NotifyRecovery, in.RepeatMinutes, in.FlapTransitions, in.FlapWindowMinutes, in.ChannelIDs, in.TraceOnAlert, id, u.OrgID); err != nil {
 		writeErr(w, http.StatusInternalServerError, "update failed")
 		return
 	}
@@ -261,17 +264,30 @@ func (a *App) handleNotifyEvents(w http.ResponseWriter, r *http.Request) {
 		Since    int64    `json:"since"`
 		Value    *float64 `json:"value"`
 		Metric   string   `json:"metric"`
+		// someone has taken the alert (0 = nobody yet)
+		AckedAt int64  `json:"acked_at"`
+		AckedBy string `json:"acked_by"`
+		AckNote string `json:"ack_note"`
+		// the host is in a maintenance window: the alert is not evaluated now
+		Maintenance bool `json:"maintenance"`
 	}
 	act := []active{}
+	maint, _ := a.maintenanceHosts(ctx, time.Now())
 	if rows, err := a.db.Query(ctx, `
-		SELECT s.rule_id, r.name, s.host_id, n.name, s.flapping, s.since, s.last_value, r.metric
+		SELECT s.rule_id, r.name, s.host_id, n.name, s.flapping, s.since, s.last_value, r.metric,
+		       s.acked_at, COALESCE(s.acked_by, ''), COALESCE(s.ack_note, '')
 		FROM alert_state s JOIN alert_rules r ON r.id = s.rule_id JOIN nodes n ON n.id = s.host_id
 		WHERE r.org_id = $1 AND (s.firing OR s.flapping) ORDER BY s.since DESC`, u.OrgID); err == nil {
 		for rows.Next() {
 			var v active
 			var since time.Time
-			if rows.Scan(&v.RuleID, &v.Rule, &v.HostID, &v.Host, &v.Flapping, &since, &v.Value, &v.Metric) == nil {
+			var acked *time.Time
+			if rows.Scan(&v.RuleID, &v.Rule, &v.HostID, &v.Host, &v.Flapping, &since, &v.Value, &v.Metric, &acked, &v.AckedBy, &v.AckNote) == nil {
 				v.Since = since.Unix()
+				if acked != nil {
+					v.AckedAt = acked.Unix()
+				}
+				v.Maintenance = maint[v.HostID]
 				act = append(act, v)
 			}
 		}
@@ -343,6 +359,9 @@ type alertState struct {
 	Transitions             []time.Time
 	LastNotified            *time.Time
 	LastValue               *float64
+	// When someone acknowledged the alert; read with the state, written
+	// only by the acknowledgement itself (maintenance.go).
+	AckedAt *time.Time
 }
 
 type hostInfo struct {
@@ -368,9 +387,14 @@ func (a *App) evaluateAlerts(ctx context.Context, now time.Time) error {
 		}
 	}
 	rows.Close()
+	// hosts under planned work are left out of this pass
+	maint, err := a.maintenanceHosts(ctx, now)
+	if err != nil {
+		return err
+	}
 	var wg sync.WaitGroup
 	for _, rl := range rules {
-		if err := a.evaluateRule(ctx, rl, now, &wg); err != nil {
+		if err := a.evaluateRule(ctx, rl, now, maint, &wg); err != nil {
 			log.Printf("alerts: rule %d: %v", rl.ID, err)
 		}
 	}
@@ -433,9 +457,9 @@ func (a *App) measure(ctx context.Context, rl *alertRule, h hostInfo, now time.T
 
 func (a *App) loadState(ctx context.Context, ruleID, hostID int64) (alertState, bool) {
 	var s alertState
-	err := a.db.QueryRow(ctx, `SELECT firing, flapping, since, breach_since, clear_since, transitions, last_notified, last_value
+	err := a.db.QueryRow(ctx, `SELECT firing, flapping, since, breach_since, clear_since, transitions, last_notified, last_value, acked_at
 		FROM alert_state WHERE rule_id = $1 AND host_id = $2`, ruleID, hostID).
-		Scan(&s.Firing, &s.Flapping, &s.Since, &s.BreachSince, &s.ClearSince, &s.Transitions, &s.LastNotified, &s.LastValue)
+		Scan(&s.Firing, &s.Flapping, &s.Since, &s.BreachSince, &s.ClearSince, &s.Transitions, &s.LastNotified, &s.LastValue, &s.AckedAt)
 	return s, err == nil
 }
 
@@ -526,14 +550,15 @@ func step(rl *alertRule, s *alertState, v float64, ok bool, now time.Time) strin
 		}
 	}
 
-	if event == "" && s.Firing && rl.RepeatMinutes > 0 && s.LastNotified != nil &&
+	// Reminders stop once someone has acknowledged the alert.
+	if event == "" && s.Firing && s.AckedAt == nil && rl.RepeatMinutes > 0 && s.LastNotified != nil &&
 		now.Sub(*s.LastNotified) >= time.Duration(rl.RepeatMinutes)*time.Minute {
 		event = "reminder"
 	}
 	return event
 }
 
-func (a *App) evaluateRule(ctx context.Context, rl *alertRule, now time.Time, wg *sync.WaitGroup) error {
+func (a *App) evaluateRule(ctx context.Context, rl *alertRule, now time.Time, maint map[int64]bool, wg *sync.WaitGroup) error {
 	hosts, err := a.scopeHosts(ctx, rl)
 	if err != nil {
 		return err
@@ -548,7 +573,16 @@ func (a *App) evaluateRule(ctx context.Context, rl *alertRule, now time.Time, wg
 	}
 	sort.Slice(hosts, func(i, j int) bool { return hosts[i].id < hosts[j].id })
 	for _, h := range hosts {
-		s, _ := a.loadState(ctx, rl.ID, h.id)
+		s, known := a.loadState(ctx, rl.ID, h.id)
+		if maint[h.id] {
+			// Planned work: the host is not judged. Whatever was being
+			// timed starts over when the window ends.
+			if known && (s.BreachSince != nil || s.ClearSince != nil) {
+				s.BreachSince, s.ClearSince = nil, nil
+				a.saveState(ctx, rl.ID, h.id, s)
+			}
+			continue
+		}
 		v, ok := a.measure(ctx, rl, h, now)
 		was := s.Firing
 		event := step(rl, &s, v, ok, now)
@@ -563,22 +597,47 @@ func (a *App) evaluateRule(ctx context.Context, rl *alertRule, now time.Time, wg
 		if s.Firing != was {
 			change = map[bool]string{true: "firing", false: "resolved"}[s.Firing]
 		}
-		for _, c := range chans {
-			ev := event
-			if c.Kind == "zabbix" {
-				ev = change // Zabbix mirrors the state: see zabbix.go
-			}
-			if ev == "" {
-				continue
-			}
-			m := a.buildMessage(rl, h, orgName, ev, s, v)
-			wg.Add(1)
-			go func(c *channel) {
-				defer wg.Done()
-				err := a.deliverWithRetry(ctx, c, m)
-				a.logDelivery(context.Background(), rl.orgID, rl.ID, h.id, c.ID, ev, m, err)
-			}(c)
+		if change == "resolved" {
+			// the incident is over, and so is its acknowledgement
+			_, _ = a.db.Exec(ctx, `UPDATE alert_state SET acked_at = NULL, acked_by = NULL, ack_note = NULL
+				WHERE rule_id = $1 AND host_id = $2 AND acked_at IS NOT NULL`, rl.ID, h.id)
 		}
+		trace := rl.TraceOnAlert && a.tracer != nil && change != ""
+		if event == "" && change == "" {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			// The route is traced first (bounded by its own timeout), so
+			// that the alert can say where the answers stop. The trace of
+			// a recovery is kept for the next comparison.
+			var route *hostTrace
+			if trace {
+				reason := map[string]string{"firing": "alert", "resolved": "recovery"}[change]
+				if tr, err := a.traceHost(ctx, rl.orgID, h.id, h.addr, reason, ""); err == nil && change == "firing" {
+					route = tr
+				}
+			}
+			var dwg sync.WaitGroup
+			for _, c := range chans {
+				ev := event
+				if c.Kind == "zabbix" {
+					ev = change // Zabbix mirrors the state: see zabbix.go
+				}
+				if ev == "" {
+					continue
+				}
+				m := a.buildMessage(rl, h, orgName, ev, s, v, route)
+				dwg.Add(1)
+				go func(c *channel) {
+					defer dwg.Done()
+					err := a.deliverWithRetry(ctx, c, m)
+					a.logDelivery(context.Background(), rl.orgID, rl.ID, h.id, c.ID, ev, m, err)
+				}(c)
+			}
+			dwg.Wait()
+		}()
 	}
 	return nil
 }
@@ -598,7 +657,9 @@ func (a *App) deliverWithRetry(ctx context.Context, c *channel, m alertMessage) 
 	return err
 }
 
-func (a *App) buildMessage(rl *alertRule, h hostInfo, org, event string, s alertState, v float64) alertMessage {
+// buildMessage renders one event of a rule for a host. route is the trace
+// taken when the alert fired, if the rule asks for one.
+func (a *App) buildMessage(rl *alertRule, h hostInfo, org, event string, s alertState, v float64, route *hostTrace) alertMessage {
 	what, unit := "Packet loss", "%"
 	if rl.Metric == "latency" {
 		what, unit = "Median latency", " ms"
@@ -616,6 +677,14 @@ func (a *App) buildMessage(rl *alertRule, h hostInfo, org, event string, s alert
 		m.Firing = true
 		m.Title = fmt.Sprintf("[ALERT] %s: %s %s", host, strings.ToLower(what), val)
 		m.Lines = []string{fmt.Sprintf("%s has been at or above %s for %d min.", what, thr, rl.ForMinutes)}
+		if route != nil {
+			m.Lines = append(m.Lines, route.Summary)
+			m.Alert.Route = route.Summary
+			if route.Change != "" {
+				m.Lines = append(m.Lines, route.Change)
+				m.Alert.Route += " " + route.Change
+			}
+		}
 	case "reminder":
 		m.Firing = true
 		m.Title = fmt.Sprintf("[STILL FIRING] %s: %s %s", host, strings.ToLower(what), val)

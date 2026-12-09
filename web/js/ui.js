@@ -142,12 +142,16 @@ export function toast(msg, kind = "") {
 }
 
 // ----- modal -----
+// A dialog stays until it is closed on purpose: with its buttons, the
+// cross in its corner or Escape. A click next to it does nothing, so a
+// slip of the pointer cannot throw away what was typed.
 export function modal(title, sub, bodyNodes, actions) {
-  const back = h("div.modal-back", { onclick: (e) => { if (e.target === back) close(); } });
+  const back = h("div.modal-back");
   function close() { back.remove(); document.removeEventListener("keydown", onKey); }
   function onKey(e) { if (e.key === "Escape") close(); }
   document.addEventListener("keydown", onKey);
-  const box = h("div.modal",
+  const box = h("div.modal", { role: "dialog", "aria-modal": "true" },
+    h("button.modal-x", { type: "button", title: "Close", "aria-label": "Close", onclick: close }, h("span.ico", { html: icons.close })),
     h("h3", title),
     sub ? h("p.sub", sub) : null,
     ...(Array.isArray(bodyNodes) ? bodyNodes : [bodyNodes]),
@@ -196,4 +200,6 @@ export const icons = {
   edit:   svg(`<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>`),
   trash:  svg(`<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>`),
   chevron:svg(`<path d="M9 18l6-6-6-6"/>`),
+  collapse:svg(`<path d="M7 20l5-5 5 5M7 4l5 5 5-5"/>`),
+  close:  svg(`<path d="M6 6l12 12M18 6L6 18"/>`),
 };

@@ -4,11 +4,12 @@
 
 Driftband pings your hosts with fping and draws the whole distribution of
 round-trip times as percentile bands, with a median line coloured by packet
-loss. Everything is configured in the browser: a host tree with drag and drop,
-probe profiles, organizations and roles, single sign-on (Google, Microsoft
-Entra ID), two-factor sign-in, notifications (Telegram, Slack, Microsoft
-Teams, email, Zabbix) with flap detection, an audit log of every action, and
-a one-paste import of your SmokePing Targets.
+loss. Everything is configured in the browser: a host menu with folders,
+sorting, a filter and three layouts, probe profiles, organizations and roles,
+single sign-on (Google, Microsoft Entra ID), two-factor sign-in, notifications
+(Telegram, Slack, Microsoft Teams, email, Zabbix) with flap detection,
+acknowledgements and maintenance windows, route tracing when an alert fires,
+an audit log of every action, and a one-paste import of your SmokePing Targets.
 
 ![Driftband smoke graphs](https://driftband.app/assets/img/shot-portale-dark.webp)
 
@@ -47,7 +48,7 @@ services:
       retries: 10
 
   driftband:
-    image: lukmorawski/driftband:0.2.1
+    image: lukmorawski/driftband:0.3.0
     restart: unless-stopped
     depends_on:
       db:
@@ -68,6 +69,8 @@ services:
       SSO_ENTRA_CLIENT_SECRET: ${SSO_ENTRA_CLIENT_SECRET:-}
       SSO_ENTRA_AUTHORITY: ${SSO_ENTRA_AUTHORITY:-}
       NOTIFY_PRIVATE_TARGETS: ${NOTIFY_PRIVATE_TARGETS:-no}
+      TRACEROUTE: ${TRACEROUTE:-yes}
+      TRACE_FIRST_HOP: ${TRACE_FIRST_HOP:-1}
     ports:
       - "8080:8080"
     read_only: true
@@ -106,6 +109,7 @@ Releases follow [Semantic Versioning](https://semver.org). Platforms: `linux/amd
 | `SSO_GOOGLE_CLIENT_ID`, `SSO_GOOGLE_CLIENT_SECRET`, `SSO_GOOGLE_DOMAIN` | off | "Sign in with Google": the OAuth client of a Google Cloud project, optionally limited to one Workspace domain; needs `APP_URL` |
 | `SSO_ENTRA_TENANT_ID`, `SSO_ENTRA_CLIENT_ID`, `SSO_ENTRA_CLIENT_SECRET` | off | "Sign in with Microsoft" for one Microsoft Entra ID tenant; needs `APP_URL` |
 | `NOTIFY_PRIVATE_TARGETS` | `no` | `yes` lets notification channels reach private addresses, for example a Zabbix server on your network |
+| `TRACEROUTE`, `TRACE_FIRST_HOP` | `yes`, `1` | Route tracing (when an alert fires, or on request); `TRACE_FIRST_HOP` leaves the first hops, your own network, out of the traces |
 | `TEST_INSTANCE` | `no` | `yes` turns on limits meant for a public demo instance |
 
 Every setting, the reverse proxy, backups and upgrades are described in the
@@ -127,7 +131,7 @@ leaves a sign-in form and nothing else for visitors.
   default for containers, set explicitly above).
 - Works with a read-only root filesystem and `no-new-privileges`.
 - Every image ships with an SBOM and build provenance attestations
-  (`docker buildx imagetools inspect lukmorawski/driftband:0.2.1 --format '{{ json .SBOM }}'`).
+  (`docker buildx imagetools inspect lukmorawski/driftband:0.3.0 --format '{{ json .SBOM }}'`).
 - Argon2id passwords, single sign-on with OpenID Connect (PKCE, verified
   ID tokens, accounts connected explicitly and never matched by email),
   two-factor authentication (security keys, passkeys, TOTP), rate-limited
@@ -141,7 +145,7 @@ leaves a sign-in form and nothing else for visitors.
 the application is serving and its database answers, and `503` otherwise.
 It needs no session; point your load balancer and monitoring at it. The
 image's built-in `HEALTHCHECK` uses the same endpoint. `docker run --rm
-lukmorawski/driftband:0.2.1 --version` prints the version.
+lukmorawski/driftband:0.3.0 --version` prints the version.
 
 ## Responsible use
 

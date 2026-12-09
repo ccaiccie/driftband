@@ -97,9 +97,17 @@ components:
             password: { type: string, example: secret }
             client_secret: { type: string, example: secret }
             api_token: { type: string, example: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef }
+    Maintenance:
+      type: object
+      properties:
+        name: { type: string, example: Core router upgrade }
+        node_id: { type: integer, format: int64, nullable: true, example: null }
+        starts_at: { type: integer, format: int64, example: 1900000000 }
+        ends_at: { type: integer, format: int64, example: 1900003600 }
     Rule:
       type: object
       properties:
+        trace_on_alert: { type: boolean, example: false }
         name: { type: string, example: Core loss }
         enabled: { type: boolean, example: true }
         node_id: { type: integer, format: int64, nullable: true, example: null }
@@ -256,6 +264,17 @@ paths:
         content:
           application/json:
             schema: { type: object, properties: { password: { type: string, example: Register-pass-123 } } }
+      responses: { "200": { $ref: "#/components/responses/ok" } }
+  /api/account/prefs:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                menu_style: { type: string, enum: [tree, accordion, list], example: tree }
+                menu_sort: { type: string, enum: [manual, name, name_desc, health, address], example: manual }
       responses: { "200": { $ref: "#/components/responses/ok" } }
   /api/account/sso:
     get:
@@ -442,6 +461,49 @@ paths:
       requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Rule" } } } }
       responses: { "200": { $ref: "#/components/responses/ok" } }
     delete:
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/ok" } }
+  /api/notify/maintenance:
+    get:
+      responses: { "200": { $ref: "#/components/responses/ok" } }
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Maintenance" }
+      responses: { "200": { $ref: "#/components/responses/ok" } }
+  /api/notify/maintenance/{id}:
+    patch:
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Maintenance" }
+      responses: { "200": { $ref: "#/components/responses/ok" } }
+    delete:
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/ok" } }
+  /api/notify/alerts/{rule}/{host}/ack:
+    post:
+      parameters:
+        - { name: rule, in: path, required: true, schema: { type: integer, format: int64, example: 1 } }
+        - { name: host, in: path, required: true, schema: { type: integer, format: int64, example: 1 } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { note: { type: string, example: checking the uplink } } }
+      responses: { "200": { $ref: "#/components/responses/ok" } }
+    delete:
+      parameters:
+        - { name: rule, in: path, required: true, schema: { type: integer, format: int64, example: 1 } }
+        - { name: host, in: path, required: true, schema: { type: integer, format: int64, example: 1 } }
+      responses: { "200": { $ref: "#/components/responses/ok" } }
+  /api/nodes/{id}/traces:
+    get:
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses: { "200": { $ref: "#/components/responses/ok" } }
+  /api/nodes/{id}/trace:
+    post:
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses: { "200": { $ref: "#/components/responses/ok" } }
   /api/notify/events:

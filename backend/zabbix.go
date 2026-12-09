@@ -49,6 +49,7 @@ type zabbixValue struct {
 	Value        *float64 `json:"value,omitempty"`
 	Threshold    *float64 `json:"threshold,omitempty"`
 	Unit         string   `json:"unit,omitempty"`
+	Route        string   `json:"route,omitempty"` // traced when the alert fired, if the rule asks for it
 	URL          string   `json:"url,omitempty"`
 }
 
@@ -105,7 +106,7 @@ func zabbixEvent(m alertMessage) (v zabbixValue, ok bool) {
 	}
 	v = zabbixValue{Event: "problem", Alert: "r" + strconv.FormatInt(d.RuleID, 10) + "-h" + strconv.FormatInt(d.HostID, 10),
 		Metric: d.Metric, Host: d.Host, Address: d.Address, Rule: d.Rule, Organization: d.Org,
-		Value: &d.Value, Threshold: &d.Threshold, Unit: unit, URL: m.Link}
+		Value: &d.Value, Threshold: &d.Threshold, Unit: unit, Route: plainText(d.Route), URL: m.Link}
 	val := strconv.FormatFloat(d.Value, 'f', 1, 64) + " " + unit
 	if m.Event == "resolved" {
 		v.Event = "resolved"

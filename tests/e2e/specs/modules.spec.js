@@ -71,9 +71,54 @@ test.describe("frontend modules @unit", () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
       const escClosed = !document.querySelector(".modal-back");
       mm.close();
-      return { open, title, yes, closed, escClosed };
+      // a click next to the dialog does not close it; its cross does
+      m.modal("Stay", null, [], []);
+      const back = document.querySelector(".modal-back");
+      back.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      back.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      const stayed = !!document.querySelector(".modal-back .modal");
+      document.querySelector(".modal .modal-x").click();
+      const crossClosed = !document.querySelector(".modal-back");
+      return { open, title, yes, closed, escClosed, stayed, crossClosed };
     });
-    expect(r).toEqual({ open: true, title: "Delete?", yes: 1, closed: true, escClosed: true });
+    expect(r).toEqual({ open: true, title: "Delete?", yes: 1, closed: true, escClosed: true, stayed: true, crossClosed: true });
+  });
+
+  test("hostmenu.js: sorting of the menu", async ({ page }) => {
+    const r = await page.evaluate(async () => {
+      const m = await import("/js/views/hostmenu.js");
+      const nodes = [
+        { id: 1, kind: "host", name: "rtr-10", host: "192.0.2.10" },
+        { id: 2, kind: "folder", name: "Zeta" },
+        { id: 3, kind: "host", name: "rtr-2", host: "192.0.2.9" },
+        { id: 4, kind: "host", name: "Alpha", host: "edge.example.org" },
+        { id: 5, kind: "folder", name: "beta" },
+        { id: 6, kind: "host", name: "rtr-1", host: "10.0.0.200" },
+      ];
+      const rank = { 1: 0, 2: 2.5, 3: 3, 4: 1, 5: 0, 6: 2.1 };
+      const names = (mode) => m.sortNodes(nodes, mode, (n) => rank[n.id]).map((n) => n.name);
+      return {
+        manual: names("manual"), name: names("name"), desc: names("name_desc"), address: names("address"), health: names("health"),
+        untouched: nodes.map((n) => n.id),
+        addr: [m.compareAddress("10.0.0.9", "10.0.0.10") < 0, m.compareAddress("192.0.2.1", "a.example") < 0, m.compareAddress("b.example", "a.example") > 0, m.compareAddress("10.0.0.1", "10.0.0.1")],
+        green: m.lossColor(0), red: m.lossColor(1),
+        found: m.findNode([{ id: 1, children: [{ id: 2, children: [{ id: 3 }] }] }], 3).id, missing: m.findNode([], 9),
+      };
+    });
+    expect(r.manual).toEqual(["rtr-10", "Zeta", "rtr-2", "Alpha", "beta", "rtr-1"]);
+    // folders first; numbers inside names count as numbers
+    expect(r.name).toEqual(["beta", "Zeta", "Alpha", "rtr-1", "rtr-2", "rtr-10"]);
+    expect(r.desc).toEqual(["Zeta", "beta", "rtr-10", "rtr-2", "rtr-1", "Alpha"]);
+    // addresses by their numbers, names after them
+    expect(r.address).toEqual(["beta", "Zeta", "rtr-1", "rtr-2", "rtr-10", "Alpha"]);
+    // the worst first, whatever it is
+    expect(r.health).toEqual(["rtr-2", "Zeta", "rtr-1", "Alpha", "beta", "rtr-10"]);
+    expect(r.untouched).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(r.addr).toEqual([true, true, true, 0]);
+    expect(r.green).toBe("rgb(74,222,128)");
+    expect(r.red).toBe("rgb(248,113,113)");
+    expect(r.found).toBe(3);
+    expect(r.missing).toBeNull();
   });
 
   test("ui.js: pager keeps offset, size and bounds", async ({ page }) => {

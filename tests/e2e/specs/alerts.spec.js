@@ -33,16 +33,16 @@ test.describe("active alerts @e2e", () => {
     expect(errors).toEqual([]);
   });
 
-  test("an unreachable host raises an alert: badge, active list, history", async ({ page }) => {
-    test.setTimeout(300_000);
-    await signedIn(page, "alertfire");
+  test("an unreachable host raises an alert: badge, active list, history, route, acknowledgement, maintenance", async ({ page }) => {
+    test.setTimeout(420_000);
+    const acc = await signedIn(page, "alertfire");
     const prof = await (await page.request.post("/api/profiles", { data: { name: "Rapid", interval_s: 5, ping_count: 3, packet_size: 56, is_default: false } })).json();
     // example.com is the documentation domain: a public HTTPS address that takes no deliveries
     const ch = await (await page.request.post("/api/notify/channels", { data: { name: "hook", kind: "slack", config: {}, secrets: { webhook_url: "https://example.com/driftband-e2e-hook" } } })).json();
     expect(ch.id, JSON.stringify(ch)).toBeTruthy();
     const host = await (await page.request.post("/api/nodes", { data: { kind: "host", name: "blackhole", host: "192.0.2.199", profile_id: prof.id } })).json();
     const rule = await page.request.post("/api/notify/rules", { data: { name: "Down fast", enabled: true, node_id: host.id, metric: "loss", threshold: 50, recover_threshold: 10,
-      for_minutes: 1, recover_minutes: 1, notify_recovery: true, repeat_minutes: 0, flap_transitions: 0, flap_window_minutes: 60, channel_ids: [ch.id] } });
+      for_minutes: 1, recover_minutes: 1, notify_recovery: true, repeat_minutes: 0, flap_transitions: 0, flap_window_minutes: 60, trace_on_alert: true, channel_ids: [ch.id] } });
     expect(rule.ok(), await rule.text()).toBeTruthy();
 
     await expect.poll(async () => (await (await page.request.get("/api/notify/events")).json()).active.length,
@@ -65,6 +65,36 @@ test.describe("active alerts @e2e", () => {
     await expect(fired).toContainText("blackhole");
     await expect(fired).toContainText("hook");
     await expect(history.locator(".pager-info")).toHaveText(/^1-\d+ of \d+$/);
+
+    // the rule traced the route when it fired: the trace is there to look at
+    await active.locator("button", { hasText: "Route" }).click();
+    const routes = page.locator(".modal");
+    await expect(routes.locator("h3")).toHaveText("Route to blackhole");
+    const trace = routes.locator("details.trace").first();
+    await expect(trace.locator("summary")).toContainText("not reached");
+    await expect(trace.locator("summary .badge.muted")).toHaveText("alert");
+    await expect(trace.locator(".trace-sum")).toContainText("Route:");
+    await routes.locator("button", { hasText: "Close" }).click();
+
+    // someone takes the alert: the row says who, the channel is told once
+    await active.locator("button", { hasText: "Acknowledge" }).click();
+    await page.locator(".modal input[type=text]").fill("checking the uplink");
+    await page.locator(".modal button", { hasText: "Acknowledge" }).click();
+    await expect(page.locator(".toast.ok", { hasText: "Alert acknowledged" }).last()).toBeVisible();
+    await expect(active.locator(".ack-line")).toContainText(`Acknowledged by ${acc.email}`);
+    await expect(active.locator(".ack-line")).toContainText("checking the uplink");
+    // the notice is in the history once its delivery has given up on
+    // example.com (three attempts); the page refreshes every 30 seconds
+    await expect(history.locator("tbody tr", { hasText: "acknowledged" }).first()).toContainText(`taken by ${acc.email}`, { timeout: 100_000 });
+    await active.locator("button", { hasText: "Take back" }).click();
+    await expect(active.locator("button", { hasText: "Acknowledge" })).toBeVisible();
+    await expect(active.locator(".ack-line")).toHaveCount(0);
+
+    // planned work on the host: the alert is marked, and no longer judged
+    const now = Math.floor(Date.now() / 1000);
+    expect((await page.request.post("/api/notify/maintenance", { data: { name: "swap", node_id: host.id, starts_at: now - 60, ends_at: now + 3600 } })).ok()).toBeTruthy();
+    await page.reload();
+    await expect(active.locator(".badge", { hasText: "maintenance" })).toBeVisible();
 
     // removing the host clears the alert
     expect((await page.request.delete(`/api/nodes/${host.id}`)).ok()).toBeTruthy();

@@ -18,6 +18,7 @@ choice.
 | Other Go modules ([jackc/puddle](https://github.com/jackc/puddle), [pgpassfile](https://github.com/jackc/pgpassfile), [pgservicefile](https://github.com/jackc/pgservicefile), [golang.org/x/sync](https://pkg.go.dev/golang.org/x/sync), [x/sys](https://pkg.go.dev/golang.org/x/sys), [x/text](https://pkg.go.dev/golang.org/x/text)) | pgx dependencies | MIT / BSD-3-Clause | Go module dependencies |
 | [Go](https://go.dev) standard library and runtime | compiled into the binary | BSD-3-Clause | Go toolchain |
 | [fping](https://github.com/schweikert/fping) | ICMP prober | BSD-style (Stanford) | invoked as a separate process; bundled in the Docker image |
+| [traceroute](https://traceroute.sourceforge.net/) | route tracing | GPL-2.0-or-later | invoked as a separate process; bundled in the Docker image as the unmodified Alpine package - *mere aggregation* |
 | [PostgreSQL](https://www.postgresql.org/) | database | PostgreSQL License (permissive) | separate container image |
 | [Inter](https://github.com/rsms/inter) | UI font | SIL OFL 1.1 | `web/vendor/fonts/` (bundled, self-hosted) |
 | [Alpine Linux](https://alpinelinux.org/) base image | runtime OS | mixed (musl MIT, BusyBox GPL-2.0, …) | Docker base image - *mere aggregation* |
@@ -28,6 +29,10 @@ choice.
 - **fping** is invoked at arm's length (`exec`), not linked. The Docker image
   redistributes the fping binary; its BSD-style notice is retained via the
   upstream package metadata in the image. fping is **not** GPL.
+- **traceroute** (Dmitry Butskoy's, GPL-2.0-or-later) is likewise invoked
+  at arm's length and not linked. The image carries the unmodified Alpine
+  package, like the other GPL programs of the base image; its source is
+  available from Alpine's package repository and from the upstream project.
 - **PostgreSQL** runs as a separate official container image and is not linked
   into Driftband; it keeps its own permissive license.
 - **Alpine base image** carries its own component licenses (including GPL-2.0

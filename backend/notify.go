@@ -339,6 +339,7 @@ type alertData struct {
 	RuleID, HostID                   int64
 	Rule, Host, Address, Org, Metric string
 	Value, Threshold                 float64
+	Route                            string // where the route to the host ends, when it was traced
 }
 
 func (m alertMessage) text() string {

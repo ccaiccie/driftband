@@ -109,6 +109,10 @@ var securityMatrix = map[string]routeSpec{
 		call: func(e *env, o *org, a *actor) (string, any) {
 			return "/api/account/name", map[string]any{"first_name": "Ada", "last_name": "Lovelace"}
 		}},
+	"POST /api/account/prefs": {minRole: "member", audit: "account.prefs_change",
+		call: func(e *env, o *org, a *actor) (string, any) {
+			return "/api/account/prefs", map[string]any{"menu_style": "list", "menu_sort": "health"}
+		}},
 	"POST /api/account/2fa/setup": {minRole: "member", audit: "account.2fa_setup",
 		call: func(e *env, o *org, a *actor) (string, any) {
 			return "/api/account/2fa/setup", map[string]any{"password": a.Password}
@@ -249,6 +253,34 @@ var securityMatrix = map[string]routeSpec{
 		}},
 	"DELETE /api/notify/rules/{id}": {minRole: "admin", audit: "notify.rule_delete", idor: true,
 		call: func(e *env, o *org, a *actor) (string, any) { return pathf("/api/notify/rules/%d", o.RuleID), nil }},
+	"GET /api/notify/maintenance": {minRole: "member",
+		call: func(e *env, o *org, a *actor) (string, any) { return "/api/notify/maintenance", nil }},
+	"POST /api/notify/maintenance": {minRole: "admin", audit: "notify.maintenance_create",
+		call: func(e *env, o *org, a *actor) (string, any) {
+			return "/api/notify/maintenance", maintBody("router swap", &o.FolderID, 0, time.Hour)
+		}},
+	"PATCH /api/notify/maintenance/{id}": {minRole: "admin", audit: "notify.maintenance_update", idor: true,
+		call: func(e *env, o *org, a *actor) (string, any) {
+			return pathf("/api/notify/maintenance/%d", e.maintenance(o.Owner, "window", &o.FolderID, 0, time.Hour)), maintBody("renamed", nil, 0, 2*time.Hour)
+		}},
+	"DELETE /api/notify/maintenance/{id}": {minRole: "admin", audit: "notify.maintenance_delete", idor: true,
+		call: func(e *env, o *org, a *actor) (string, any) {
+			return pathf("/api/notify/maintenance/%d", e.maintenance(o.Owner, "window", nil, 0, time.Hour)), nil
+		}},
+	"POST /api/notify/alerts/{rule}/{host}/ack": {minRole: "member", audit: "alert.ack", idor: true,
+		call: func(e *env, o *org, a *actor) (string, any) {
+			e.setFiring(o.RuleID, o.HostID, "")
+			return pathf("/api/notify/alerts/%d/%d/ack", o.RuleID, o.HostID), map[string]any{"note": "on it"}
+		}},
+	"DELETE /api/notify/alerts/{rule}/{host}/ack": {minRole: "member", audit: "alert.unack", idor: true,
+		call: func(e *env, o *org, a *actor) (string, any) {
+			e.setFiring(o.RuleID, o.HostID, o.Owner.Email)
+			return pathf("/api/notify/alerts/%d/%d/ack", o.RuleID, o.HostID), nil
+		}},
+	"GET /api/nodes/{id}/traces": {minRole: "member", idor: true,
+		call: func(e *env, o *org, a *actor) (string, any) { return pathf("/api/nodes/%d/traces", o.HostID), nil }},
+	"POST /api/nodes/{id}/trace": {minRole: "member", audit: "host.trace", idor: true,
+		call: func(e *env, o *org, a *actor) (string, any) { return pathf("/api/nodes/%d/trace", o.HostID), nil }},
 	"GET /api/notify/events": {minRole: "member",
 		call: func(e *env, o *org, a *actor) (string, any) { return "/api/notify/events", nil }},
 

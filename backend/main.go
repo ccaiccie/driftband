@@ -72,6 +72,11 @@ func main() {
 	if app.privateTargets {
 		log.Print("NOTIFY_PRIVATE_TARGETS: notification channels may reach private addresses")
 	}
+	if app.tracer == nil {
+		log.Print("route tracing is off (TRACEROUTE=no, or traceroute is not installed)")
+	} else if app.tracer.firstHop > 1 {
+		log.Printf("TRACE_FIRST_HOP: route traces start at hop %d", app.tracer.firstHop)
+	}
 	if app.sso != nil {
 		for _, p := range app.sso.providers {
 			log.Printf("single sign-on: %s is on (redirect URI %s%s)", p.name, app.appURL, ssoCallbackPath)
@@ -131,6 +136,7 @@ func (a *App) apiRoutes() []apiRoute {
 		{"POST /api/account/password", false, a.handleChangePassword, false},
 		{"POST /api/account/email", false, a.handleChangeEmail, false},
 		{"POST /api/account/name", false, a.handleUpdateName, false},
+		{"POST /api/account/prefs", false, a.handleSetPrefs, false},
 		{"POST /api/account/2fa/setup", false, a.handleTotpSetup, false},
 		{"POST /api/account/2fa/enable", false, a.handleTotpEnable, false},
 		{"POST /api/account/2fa/disable", false, a.handleTotpDisable, false},
@@ -178,6 +184,14 @@ func (a *App) apiRoutes() []apiRoute {
 		{"PATCH /api/notify/rules/{id}", false, a.handleUpdateRule, false},
 		{"DELETE /api/notify/rules/{id}", false, a.handleDeleteRule, false},
 		{"GET /api/notify/events", false, a.handleNotifyEvents, false},
+		{"GET /api/notify/maintenance", false, a.handleListMaintenance, false},
+		{"POST /api/notify/maintenance", false, a.handleCreateMaintenance, false},
+		{"PATCH /api/notify/maintenance/{id}", false, a.handleUpdateMaintenance, false},
+		{"DELETE /api/notify/maintenance/{id}", false, a.handleDeleteMaintenance, false},
+		{"POST /api/notify/alerts/{rule}/{host}/ack", false, a.handleAckAlert, false},
+		{"DELETE /api/notify/alerts/{rule}/{host}/ack", false, a.handleUnackAlert, false},
+		{"GET /api/nodes/{id}/traces", false, a.handleListTraces, false},
+		{"POST /api/nodes/{id}/trace", false, a.handleTraceNow, false},
 
 		// platform administration
 		{"GET /api/admin/orgs", false, a.handleAdminOrgs, true},

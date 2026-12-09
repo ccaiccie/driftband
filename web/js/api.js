@@ -48,6 +48,8 @@ export const api = {
   changePassword:(b)       => req("POST", "/api/account/password", b),
   changeEmail:   (b)       => req("POST", "/api/account/email", b),
   changeName:    (b)       => req("POST", "/api/account/name", b),
+  // interface preferences: { menu_style, menu_sort } (see views/hostmenu.js)
+  setPrefs:      (b)       => req("POST", "/api/account/prefs", b),
   totpSetup:     (b)       => req("POST", "/api/account/2fa/setup", b),
   totpEnable:    (b)       => req("POST", "/api/account/2fa/enable", b),
   totpDisable:   (b)       => req("POST", "/api/account/2fa/disable", b),
@@ -77,6 +79,17 @@ export const api = {
   createRule:    (b)       => req("POST", "/api/notify/rules", b),
   updateRule:    (id, b)   => req("PATCH", "/api/notify/rules/" + id, b),
   deleteRule:    (id)      => req("DELETE", "/api/notify/rules/" + id),
+  // maintenance windows: { name, node_id, starts_at, ends_at } (unix seconds)
+  maintenance:   ()        => req("GET", "/api/notify/maintenance"),
+  createMaintenance: (b)   => req("POST", "/api/notify/maintenance", b),
+  updateMaintenance: (id, b) => req("PATCH", "/api/notify/maintenance/" + id, b),
+  deleteMaintenance: (id)  => req("DELETE", "/api/notify/maintenance/" + id),
+  // an alert is a rule and a host
+  ackAlert:      (rule, host, note) => req("POST", `/api/notify/alerts/${rule}/${host}/ack`, { note }),
+  unackAlert:    (rule, host) => req("DELETE", `/api/notify/alerts/${rule}/${host}/ack`),
+  // routes traced to a host: { available, traces }
+  traces:        (host)    => req("GET", `/api/nodes/${host}/traces`),
+  traceNow:      (host)    => req("POST", `/api/nodes/${host}/trace`),
   // page: { limit, offset } of the delivery history (active alerts always come whole)
   notifyEvents:  (page)    => req("GET", "/api/notify/events" + query(page)),
   invites:       ()        => req("GET", "/api/invites"),

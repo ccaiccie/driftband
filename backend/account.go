@@ -1,10 +1,63 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
 )
+
+// userPrefs is how a user likes the interface: the layout of the host menu
+// on the dashboard and the order its entries start in. Stored with the
+// account, so it follows the user to every browser.
+type userPrefs struct {
+	MenuStyle string `json:"menu_style"` // tree | accordion | list
+	MenuSort  string `json:"menu_sort"`  // manual | name | name_desc | health | address
+}
+
+var (
+	menuStyles = map[string]bool{"tree": true, "accordion": true, "list": true}
+	menuSorts  = map[string]bool{"manual": true, "name": true, "name_desc": true, "health": true, "address": true}
+)
+
+// parsePrefs reads stored preferences; anything missing or unknown becomes
+// the default.
+func parsePrefs(raw []byte) userPrefs {
+	var p userPrefs
+	_ = json.Unmarshal(raw, &p)
+	if !menuStyles[p.MenuStyle] {
+		p.MenuStyle = "tree"
+	}
+	if !menuSorts[p.MenuSort] {
+		p.MenuSort = "manual"
+	}
+	return p
+}
+
+// handleSetPrefs stores the user's interface preferences.
+func (a *App) handleSetPrefs(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	var in userPrefs
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	if !menuStyles[in.MenuStyle] {
+		writeErr(w, http.StatusBadRequest, "menu_style must be tree, accordion or list")
+		return
+	}
+	if !menuSorts[in.MenuSort] {
+		writeErr(w, http.StatusBadRequest, "menu_sort must be manual, name, name_desc, health or address")
+		return
+	}
+	j, _ := json.Marshal(in)
+	if _, err := a.db.Exec(r.Context(), `UPDATE users SET prefs = $1 WHERE id = $2`, j, u.ID); err != nil {
+		writeErr(w, http.StatusInternalServerError, "update failed")
+		return
+	}
+	a.audit(r.Context(), u, clientIP(r), "account.prefs_change", "menu "+in.MenuStyle+", sorted by "+in.MenuSort)
+	writeJSON(w, http.StatusOK, in)
+}
 
 // handleUpdateName sets the user's display name shown to teammates.
 func (a *App) handleUpdateName(w http.ResponseWriter, r *http.Request) {

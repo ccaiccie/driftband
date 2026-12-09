@@ -72,6 +72,12 @@ func (h *housekeeper) sweep(ctx context.Context) {
 	if _, err := h.db.Exec(ctx, `DELETE FROM notify_log WHERE created_at < now() - interval '90 days'`); err != nil {
 		log.Printf("housekeeper: notify log sweep: %v", err)
 	}
+	if _, err := h.db.Exec(ctx, `DELETE FROM maintenance_windows WHERE ends_at < now() - interval '90 days'`); err != nil {
+		log.Printf("housekeeper: maintenance windows sweep: %v", err)
+	}
+	if _, err := h.db.Exec(ctx, `DELETE FROM host_traces WHERE created_at < now() - interval '90 days'`); err != nil {
+		log.Printf("housekeeper: traces sweep: %v", err)
+	}
 	if _, err := h.db.Exec(ctx, `DELETE FROM sessions WHERE expires_at < now()`); err != nil {
 		log.Printf("housekeeper: sessions sweep: %v", err)
 	}

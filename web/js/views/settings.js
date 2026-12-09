@@ -2,6 +2,7 @@ import { api } from "../api.js";
 import { h, clear, toast, modal, confirmDialog, fmtDateTime, fmtRelative, fmtUntil, icons, pager, avatar } from "../ui.js";
 import { webauthnSupported, createCredential, webauthnError } from "../webauthn.js";
 import { notificationsTab } from "./notifications.js";
+import { MENU_STYLES, MENU_SORTS } from "./hostmenu.js";
 import { usageTab } from "./usage.js";
 
 const TABS = [
@@ -113,6 +114,33 @@ function accountTab(body, ctx) {
         drawPic(); refreshNavAvatar(ctx.me);
         toast("Profile saved", "ok");
       } catch (e) { toast(e.message, "err"); }
+    } }, "Save"),
+  );
+
+  // the host menu of the dashboard: its layout and the order it starts in
+  const prefs = ctx.me.prefs || { menu_style: "tree", menu_sort: "manual" };
+  const styleInputs = MENU_STYLES.map((s) => {
+    const input = h("input", { type: "radio", name: "menu-style", value: s.id });
+    input.checked = s.id === prefs.menu_style;
+    return { input, el: h("label.choice", input, h("div", h("b", s.label), h("span", s.hint))) };
+  });
+  const sortSel = h("select", ...MENU_SORTS.map((s) => h("option", { value: s.id }, s.label + (s.hint ? " - " + s.hint : ""))));
+  sortSel.value = prefs.menu_sort;
+  const menuErr = h("p.error-text");
+  const menuCard = h("div.card",
+    h("h2", "Host menu"), h("p.sub", "How the list of hosts on the dashboard looks and how it is ordered when you open it. Saved with your account."),
+    h("div.choice-list", { role: "radiogroup", "aria-label": "Layout" }, ...styleInputs.map((s) => s.el)),
+    field("Default sorting", sortSel, "The order can also be changed in the menu itself, for the time you have it open."),
+    menuErr,
+    h("button.btn.primary", { onclick: async () => {
+      menuErr.textContent = "";
+      const chosen = styleInputs.find((s) => s.input.checked);
+      try {
+        ctx.me.prefs = await api.setPrefs({ menu_style: chosen ? chosen.input.value : "tree", menu_sort: sortSel.value });
+        // the saved order applies again, whatever was picked in the menu
+        try { sessionStorage.removeItem(`driftband-menu-sort:${ctx.me.id}`); } catch (e) { /* storage is off */ }
+        toast("Menu settings saved", "ok");
+      } catch (e) { menuErr.textContent = e.message; }
     } }, "Save"),
   );
 
@@ -296,7 +324,7 @@ function accountTab(body, ctx) {
 
   // The single sign-on card fills in after its request: it comes last, so
   // nothing moves under the pointer when it appears.
-  body.append(h("div.stack", nameCard, emailCard, pwCard, tfaCard, ssoCard));
+  body.append(h("div.stack", nameCard, menuCard, emailCard, pwCard, tfaCard, ssoCard));
 }
 
 // ---------- Team ----------

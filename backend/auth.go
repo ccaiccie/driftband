@@ -391,16 +391,19 @@ func (a *App) handleMe(w http.ResponseWriter, r *http.Request) {
 	var firstName, lastName, avatar string
 	var totpEnabled bool
 	var kinds []string
+	var prefs []byte
 	_ = a.db.QueryRow(r.Context(), `
 		SELECT u.first_name, u.last_name, u.totp_enabled,
 		       COALESCE((SELECT array_agg(DISTINCT c.kind) FROM webauthn_credentials c WHERE c.user_id = u.id), '{}'),
-		       COALESCE((SELECT av.etag FROM user_avatars av WHERE av.user_id = u.id), '')
+		       COALESCE((SELECT av.etag FROM user_avatars av WHERE av.user_id = u.id), ''),
+		       u.prefs
 		FROM users u WHERE u.id = $1`, u.ID).
-		Scan(&firstName, &lastName, &totpEnabled, &kinds, &avatar)
+		Scan(&firstName, &lastName, &totpEnabled, &kinds, &avatar, &prefs)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id": u.ID, "email": u.Email, "role": u.Role, "is_superadmin": u.Superadmin, "version": version,
 		"first_name": firstName, "last_name": lastName, "totp_enabled": totpEnabled,
 		"two_factor": twoFactorList(totpEnabled, kinds), "avatar": avatar,
+		"prefs":  parsePrefs(prefs),
 		"org":    map[string]any{"id": u.OrgID, "name": orgName, "retention_years": retention},
 		"limits": a.instanceInfo(r.Context(), u.OrgID),
 	})

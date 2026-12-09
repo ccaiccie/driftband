@@ -2,6 +2,7 @@
 // alerts and delivery history. Members can look; owners and admins edit.
 import { api } from "../api.js";
 import { h, clear, toast, modal, confirmDialog, fmtDateTime, fmtRelative, icons, pager } from "../ui.js";
+import { openTraces } from "./trace.js";
 
 const KINDS = {
   telegram: { label: "Telegram", hint: "A bot posts to a chat, group or channel." },
@@ -18,6 +19,28 @@ function check(label, checked) {
   const i = h("input", { type: "checkbox" }); i.checked = !!checked;
   return [h("label.field", { style: "display:flex;gap:8px;align-items:center;flex-direction:row" }, i, h("span.lbl", { style: "margin:0" }, label)), i];
 }
+// <input type="datetime-local"> values in the browser's time zone
+function toLocalInput(unix) { const d = new Date(unix * 1000), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
+function fromLocalInput(v) { if (!v) return null; const t = new Date(v).getTime(); return isNaN(t) ? null : Math.floor(t / 1000); }
+
+// Acknowledging an alert: "I have this". The channels of the rule are told
+// once and the reminders of this incident stop.
+function ackModal(a, done) {
+  const note = h("input", { type: "text", maxlength: "300", placeholder: "Optional: what you found, what you are doing" });
+  const err = h("p.error-text");
+  const go = async () => {
+    err.textContent = "";
+    try { await api.ackAlert(a.rule_id, a.host_id, note.value); m.close(); toast("Alert acknowledged", "ok"); done(); }
+    catch (e) { err.textContent = e.message; }
+  };
+  note.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  const m = modal(`Acknowledge the alert for ${a.host}?`,
+    "The people on the rule's channels are told that you have taken it, and its reminders stop. The acknowledgement ends when the alert recovers.",
+    [field("Note", note), err],
+    [h("button.btn.ghost", { onclick: () => m.close() }, "Cancel"), h("button.btn.primary", { onclick: go }, "Acknowledge")]);
+  note.focus();
+}
+
 function wideModal(...args) {
   const m = modal(...args);
   m.back.querySelector(".modal").classList.add("wide");
@@ -42,13 +65,21 @@ export function eventsCards() {
     if (!pg.set(ev.log_total)) return ev;
     clear(activeCard).append(h("h2", "Active alerts"));
     if (!ev.active.length) activeCard.append(h("p.muted", "Nothing is alerting right now."));
-    else activeCard.append(h("table.tbl",
-      h("thead", h("tr", h("th", "Host"), h("th", "Rule"), h("th", "State"), h("th", "Value"), h("th", "Since"))),
+    else activeCard.append(h("div", { style: "overflow-x:auto" }, h("table.tbl.active-alerts",
+      h("thead", h("tr", h("th", "Host"), h("th", "Rule"), h("th", "State"), h("th", "Value"), h("th", "Since"), h("th", ""))),
       h("tbody", ...ev.active.map((a) => h("tr",
         h("td", a.host), h("td", a.rule),
-        h("td", a.flapping ? h("span.badge", { style: "color:var(--warn, #f59e0b)" }, "flapping") : h("span.badge.bad", "alerting")),
+        h("td",
+          a.flapping ? h("span.badge", { style: "color:var(--warn, #f59e0b)" }, "flapping") : h("span.badge.bad", "alerting"),
+          a.maintenance ? h("span.badge.muted", { style: "margin-left:6px", title: "The host is in a maintenance window: this alert is not evaluated until the window ends." }, "maintenance") : null,
+          a.acked_at ? h("div.ack-line", { title: fmtDateTime(a.acked_at) }, `Acknowledged by ${a.acked_by} ${fmtRelative(a.acked_at)}` + (a.ack_note ? `: ${a.ack_note}` : "")) : null),
         h("td.mono", a.value == null ? "-" : a.value.toFixed(1) + (a.metric === "loss" ? "%" : " ms")),
-        h("td", { title: fmtDateTime(a.since) }, fmtRelative(a.since)))))));
+        h("td", { title: fmtDateTime(a.since) }, fmtRelative(a.since)),
+        h("td", { style: "text-align:right;white-space:nowrap" },
+          a.acked_at
+            ? h("button.btn.sm.ghost", { onclick: async () => { try { await api.unackAlert(a.rule_id, a.host_id); toast("Acknowledgement taken back", "ok"); } catch (e) { toast(e.message, "err"); } refresh(); } }, "Take back")
+            : h("button.btn.sm", { onclick: () => ackModal(a, refresh) }, "Acknowledge"),
+          h("button.btn.sm.ghost", { onclick: () => openTraces({ id: a.host_id, name: a.host }) }, "Route"))))))));
     clear(tbody);
     if (!ev.log.length) tbody.append(h("tr", h("td", { colspan: 5, class: "muted" }, "No notifications sent yet.")));
     for (const l of ev.log) {
@@ -70,15 +101,16 @@ export async function notificationsTab(body, ctx, canManage) {
   const activeCard = events.activeCard, logCard = events.logCard;
   const chCard = h("div.card");
   const ruleCard = h("div.card");
-  body.append(h("div.stack", activeCard, chCard, ruleCard, logCard));
-  let channels = [], rules = [], tree = [];
+  const maintCard = h("div.card");
+  body.append(h("div.stack", activeCard, chCard, ruleCard, maintCard, logCard));
+  let channels = [], rules = [], tree = [], windows = [];
   const drawEvents = () => events.refresh();
 
   async function refresh() {
     try {
-      [channels, rules, tree] = await Promise.all([api.notifyChannels(), api.notifyRules(), api.tree()]);
+      [channels, rules, tree, windows] = await Promise.all([api.notifyChannels(), api.notifyRules(), api.tree(), api.maintenance()]);
     } catch (e) { toast(e.message, "err"); return; }
-    drawChannels(); drawRules(); await drawEvents();
+    drawChannels(); drawRules(); drawMaintenance(); await drawEvents();
   }
 
   // ----- channels -----
@@ -223,6 +255,7 @@ export async function notificationsTab(body, ctx, canManage) {
     if (r.repeat_minutes) bits.push(`reminder every ${r.repeat_minutes} min`);
     bits.push(r.flap_transitions ? `flap guard ${r.flap_transitions} changes / ${r.flap_window_minutes} min` : "no flap guard");
     if (!r.notify_recovery) bits.push("no recovery notice");
+    if (r.trace_on_alert) bits.push("route traced");
     return bits.join(" · ");
   }
   function drawRules() {
@@ -248,7 +281,7 @@ export async function notificationsTab(body, ctx, canManage) {
   function openRuleModal(r) {
     const editing = !!r;
     const d = r || { name: "", enabled: true, node_id: null, metric: "loss", threshold: 20, recover_threshold: 5, for_minutes: 5, recover_minutes: 5,
-      notify_recovery: true, repeat_minutes: 0, flap_transitions: 4, flap_window_minutes: 60, channel_ids: channels.length ? [channels[0].id] : [] };
+      notify_recovery: true, repeat_minutes: 0, flap_transitions: 4, flap_window_minutes: 60, trace_on_alert: false, channel_ids: channels.length ? [channels[0].id] : [] };
     const name = h("input", { type: "text", value: d.name, placeholder: "e.g. Core links: packet loss" });
     const scope = h("select", h("option", { value: "" }, "All hosts"),
       ...flatNodes().map(({ n, d: depth }) => h("option", { value: n.id }, "  ".repeat(depth) + (n.kind === "folder" ? "▸ " : "") + n.name)));
@@ -261,6 +294,8 @@ export async function notificationsTab(body, ctx, canManage) {
     const repeat = num(d.repeat_minutes, 0, 10080, 1);
     const flapN = num(d.flap_transitions, 0, 50, 1), flapW = num(d.flap_window_minutes, 10, 1440, 1);
     const [recRow, notifyRec] = check("Notify when it recovers", d.notify_recovery);
+    const [traceRow, traceOn] = check("Trace the route when the alert fires", d.trace_on_alert);
+    traceRow.title = "The alert then says where the answers stop and whether the path changed. The notification waits for the trace, up to half a minute.";
     const [enRow, enabled] = check("Enabled", d.enabled);
     const chBoxes = channels.map((c) => { const [row, i] = check(`${c.name} (${KINDS[c.kind]?.label || c.kind})`, d.channel_ids.includes(c.id)); i.dataset.id = c.id; return row; });
     const unitLbl = () => (metric.value === "loss" ? "%" : "ms");
@@ -283,7 +318,7 @@ export async function notificationsTab(body, ctx, canManage) {
       h("div.row", field("Flap guard: state changes (0 = off)", flapN), field("within (minutes)", flapW)),
       preview,
       h("p.lbl", { style: "margin:14px 0 6px;font-size:12.5px;font-weight:560;color:var(--text-dim)" }, "Send to"), ...chBoxes,
-      recRow, enRow, err,
+      recRow, traceRow, enRow, err,
     ], [h("button.btn.ghost", { onclick: () => m.close() }, "Cancel"), h("button.btn.primary", { onclick: save }, editing ? "Save" : "Create rule")]);
     async function save() {
       err.textContent = "";
@@ -291,12 +326,65 @@ export async function notificationsTab(body, ctx, canManage) {
         name: name.value, enabled: enabled.checked, node_id: scope.value ? Number(scope.value) : null, metric: metric.value,
         threshold: Number(thr.value), recover_threshold: Number(rthr.value), for_minutes: Number(forM.value), recover_minutes: Number(recM.value),
         notify_recovery: notifyRec.checked, repeat_minutes: Number(repeat.value), flap_transitions: Number(flapN.value), flap_window_minutes: Number(flapW.value),
+        trace_on_alert: traceOn.checked,
         channel_ids: [...m.back.querySelectorAll("input[data-id]")].filter((i) => i.checked).map((i) => Number(i.dataset.id)),
       };
       try {
         if (editing) await api.updateRule(r.id, payload); else await api.createRule(payload);
         m.close(); toast("Rule saved", "ok"); refresh();
       } catch (e) { err.textContent = e.message; }
+    }
+  }
+
+  // ----- maintenance windows -----
+  function drawMaintenance() {
+    clear(maintCard).append(h("div.spread",
+      h("div", h("h2", "Maintenance windows"), h("p.sub", "Planned work. While a window is active, the hosts in its scope are not evaluated: nothing alerts and nothing is sent. When it ends, the rules look at them afresh.")),
+      canManage ? h("button.btn.primary", { onclick: () => openWindowModal(null) }, h("span.ico", { html: icons.plus }), "New window") : null));
+    if (!windows.length) { maintCard.append(h("p.muted", "No maintenance windows.")); return; }
+    const badge = { active: "span.badge.ok", scheduled: "span.badge", ended: "span.badge.muted" };
+    maintCard.append(h("div", { style: "overflow-x:auto" }, h("table.tbl",
+      h("thead", h("tr", h("th", "Name"), h("th", "Scope"), h("th", "From"), h("th", "Until"), h("th", "State"), canManage ? h("th", "") : null)),
+      h("tbody", ...windows.map((w) => h("tr",
+        h("td", w.name),
+        h("td", w.node_id ? w.node || nodeName(w.node_id) : h("span.muted", "all hosts")),
+        h("td", fmtDateTime(w.starts_at)),
+        h("td", fmtDateTime(w.ends_at)),
+        h("td", h(badge[w.state] || "span.badge", w.state)),
+        canManage ? h("td", { style: "text-align:right;white-space:nowrap" },
+          w.state === "active" ? h("button.btn.sm.ghost", { onclick: () => confirmDialog("End this window now?", `"${w.name}": its hosts are evaluated again at once.`,
+            async () => { try { await api.updateMaintenance(w.id, { name: w.name, node_id: w.node_id, starts_at: w.starts_at, ends_at: Math.floor(Date.now() / 1000) }); toast("Window ended", "ok"); refresh(); } catch (e) { toast(e.message, "err"); } }, "End now", false) }, "End now") : null,
+          w.state !== "ended" ? h("button.btn.sm.ghost", { onclick: () => openWindowModal(w) }, "Edit") : null,
+          h("button.btn.sm.ghost", { onclick: () => confirmDialog("Delete this window?", `"${w.name}" is removed.` + (w.state === "active" ? " Its hosts are evaluated again at once." : ""),
+            async () => { try { await api.deleteMaintenance(w.id); toast("Window deleted", "ok"); refresh(); } catch (e) { toast(e.message, "err"); } }) }, "Delete")) : null,
+      ))))));
+  }
+  function openWindowModal(w) {
+    const editing = !!w;
+    const now = Math.floor(Date.now() / 1000);
+    const name = h("input", { type: "text", value: w ? w.name : "", placeholder: "e.g. Core router upgrade" });
+    const scope = h("select", h("option", { value: "" }, "All hosts"),
+      ...flatNodes().map(({ n, d: depth }) => h("option", { value: n.id }, "  ".repeat(depth) + (n.kind === "folder" ? "▸ " : "") + n.name)));
+    scope.value = w && w.node_id ? w.node_id : "";
+    const from = h("input", { type: "datetime-local", value: toLocalInput(w ? w.starts_at : now) });
+    const until = h("input", { type: "datetime-local", value: toLocalInput(w ? w.ends_at : now + 7200) });
+    const err = h("p.error-text");
+    const m = modal(editing ? "Edit maintenance window" : "New maintenance window",
+      "Times are in your browser's time zone. A window can last 31 days at most.", [
+        field("Name", name),
+        field("Hosts", scope, "A folder includes every host below it."),
+        h("div.row", field("From", from), field("Until", until)),
+        err,
+      ], [h("button.btn.ghost", { onclick: () => m.close() }, "Cancel"), h("button.btn.primary", { onclick: save }, editing ? "Save" : "Create window")]);
+    async function save() {
+      err.textContent = "";
+      const s = fromLocalInput(from.value), e = fromLocalInput(until.value);
+      if (s == null || e == null) { err.textContent = "Pick a start and an end"; return; }
+      const payload = { name: name.value, node_id: scope.value ? Number(scope.value) : null, starts_at: s, ends_at: e };
+      try {
+        if (editing) await api.updateMaintenance(w.id, payload); else await api.createMaintenance(payload);
+        m.close(); toast("Window saved", "ok"); refresh();
+      } catch (x) { err.textContent = x.message; }
     }
   }
 

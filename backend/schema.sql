@@ -32,6 +32,10 @@ ALTER TABLE organizations ADD COLUMN IF NOT EXISTS host_limit INT CHECK (host_li
 -- Set by a platform admin: test-instance limits (TEST_INSTANCE) do not apply.
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS exempt_limits BOOLEAN NOT NULL DEFAULT false;
 
+-- How the user likes the interface (account.go: userPrefs), as JSON; what
+-- is missing or unknown falls back to the defaults.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS prefs JSONB NOT NULL DEFAULT '{}';
+
 -- Set whenever a session is created (sign-in, registration, accepted invite).
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
 
@@ -280,6 +284,46 @@ CREATE TABLE IF NOT EXISTS alert_state (
   PRIMARY KEY (rule_id, host_id)
 );
 
+-- An alert someone has taken care of: who, when and what they noted. It
+-- stops the reminders of that incident and is cleared when the alert
+-- recovers.
+ALTER TABLE alert_state ADD COLUMN IF NOT EXISTS acked_at TIMESTAMPTZ;
+ALTER TABLE alert_state ADD COLUMN IF NOT EXISTS acked_by TEXT;
+ALTER TABLE alert_state ADD COLUMN IF NOT EXISTS ack_note TEXT;
+
+-- Trace the route to the host when the rule starts alerting for it.
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS trace_on_alert BOOLEAN NOT NULL DEFAULT false;
+
+-- Maintenance windows: planned work. While one is active, the hosts in its
+-- scope (node_id NULL = all hosts of the org, a folder = its subtree, a
+-- host = that host) are not evaluated by the alert rules.
+CREATE TABLE IF NOT EXISTS maintenance_windows (
+  id         BIGSERIAL PRIMARY KEY,
+  org_id     BIGINT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  node_id    BIGINT REFERENCES nodes(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  starts_at  TIMESTAMPTZ NOT NULL,
+  ends_at    TIMESTAMPTZ NOT NULL,
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (ends_at > starts_at)
+);
+CREATE INDEX IF NOT EXISTS idx_maintenance_org ON maintenance_windows(org_id, ends_at);
+
+-- Routes traced to a host (trace.go): when an alert fired or recovered, or
+-- on request. hops is the list of answering routers as JSON.
+CREATE TABLE IF NOT EXISTS host_traces (
+  id           BIGSERIAL PRIMARY KEY,
+  org_id       BIGINT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  host_id      BIGINT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+  reason       TEXT NOT NULL,   -- alert | recovery | manual
+  requested_by TEXT,
+  reached      BOOLEAN NOT NULL,
+  hops         JSONB NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_host_traces_host ON host_traces(host_id, created_at DESC);
+
 -- Delivery history.
 CREATE TABLE IF NOT EXISTS notify_log (
   id         BIGSERIAL PRIMARY KEY,
@@ -287,7 +331,7 @@ CREATE TABLE IF NOT EXISTS notify_log (
   rule_id    BIGINT REFERENCES alert_rules(id) ON DELETE SET NULL,
   host_id    BIGINT REFERENCES nodes(id) ON DELETE SET NULL,
   channel_id BIGINT REFERENCES notify_channels(id) ON DELETE SET NULL,
-  event      TEXT NOT NULL,   -- firing | resolved | reminder | flapping | flapping_end | test
+  event      TEXT NOT NULL,   -- firing | resolved | reminder | flapping | flapping_end | acknowledged | test
   message    TEXT NOT NULL,
   ok         BOOLEAN NOT NULL,
   error      TEXT,

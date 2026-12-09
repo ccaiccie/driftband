@@ -6,9 +6,45 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-09
+
+### Added
+- The host menu of the dashboard can be sorted (your own order, name,
+  address, problems first) and filtered by name, address or description,
+  and comes in three layouts: tree, accordion and list. Folders show the
+  health of their worst host and how many hosts they hold. The layout and
+  the order the menu starts in are settings of the account (Settings,
+  Account, Host menu).
+- Maintenance windows (Settings, Notifications): planned work for all
+  hosts, a folder or one host, with a start and an end. While a window is
+  active its hosts are not evaluated: nothing alerts, nothing recovers, no
+  reminder is sent and Zabbix gets no change. Afterwards the rules look at
+  them afresh.
+- Acknowledging an alert (Active Alerts): anyone in the organization can
+  take a firing alert, with an optional note. The rule's channels are told
+  once, the reminders of that incident stop, and the acknowledgement ends
+  when the alert recovers.
+- Route tracing: a rule can trace the route to the host when it starts
+  alerting, and the alert then says where the answers stop and whether the
+  path changed since the last trace that reached the host. Any host can be
+  traced on request (the Route button on the dashboard and on Active
+  Alerts). `TRACE_FIRST_HOP` leaves the operator's own network out of the
+  traces; `TRACEROUTE=no` turns tracing off. The image now includes
+  `traceroute`.
+
 ### Changed
+- Folders in the host menu start closed. The branch visited last opens
+  again on the next visit, with its host or folder selected.
+- Dialogs stay open until they are closed with their buttons, the cross in
+  the corner or Escape. A click next to a dialog no longer closes it, so
+  a slip of the pointer cannot discard what was typed.
 - Dependencies: golang.org/x/crypto 0.61.0, x/image 0.49.0, x/sys 0.51.0
   and x/text 0.45.0.
+
+### Security
+- The image is built with Go 1.27.5, which brings the fixes of the Go
+  standard library published after 0.2.1. None of them was reachable from
+  Driftband's code.
 
 ## [0.2.1] - 2026-12-07
 
@@ -137,7 +173,8 @@ First public release.
 - Test suite on four layers: backend with the security matrix over every
   API route, supply chain scanning, browser tests and OWASP ZAP.
 
-[Unreleased]: https://github.com/lukmorawski/driftband/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/lukmorawski/driftband/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/lukmorawski/driftband/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/lukmorawski/driftband/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/lukmorawski/driftband/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/lukmorawski/driftband/compare/v0.1.0...v0.1.1

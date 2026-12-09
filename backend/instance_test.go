@@ -315,3 +315,48 @@ func TestTurnstile(t *testing.T) {
 	}
 	ts.now = time.Now
 }
+
+// Interface preferences belong to one account, take only the listed values
+// and fall back to the defaults for anything else that is stored.
+func TestUserPreferences(t *testing.T) {
+	e := newEnv(t)
+	o := e.newOrg("prefs")
+	prefs := func(a *actor) map[string]any {
+		t.Helper()
+		p, _ := e.must(e.req(a, "GET", "/api/me", nil), 200, "me").JSON["prefs"].(map[string]any)
+		return p
+	}
+	if p := prefs(o.Member); p["menu_style"] != "tree" || p["menu_sort"] != "manual" {
+		t.Errorf("defaults: %v", p)
+	}
+	for i, bad := range []map[string]any{
+		{"menu_style": "grid", "menu_sort": "name"},
+		{"menu_style": "tree", "menu_sort": "random"},
+		{"menu_style": "tree"},
+		{"menu_sort": "name"},
+		{"menu_style": "tree", "menu_sort": "name", "is_superadmin": true},
+		{"menu_style": "<script>", "menu_sort": "name"},
+	} {
+		if r := e.req(o.Member, "POST", "/api/account/prefs", bad); r.Status != 400 {
+			t.Errorf("bad preferences %d accepted: %d %s", i, r.Status, r.Body)
+		}
+	}
+	t0 := dbNow(t)
+	e.must(e.req(o.Member, "POST", "/api/account/prefs", map[string]any{"menu_style": "accordion", "menu_sort": "name_desc"}), 200, "set")
+	if p := prefs(o.Member); p["menu_style"] != "accordion" || p["menu_sort"] != "name_desc" {
+		t.Errorf("stored: %v", p)
+	}
+	if !auditHas(t, o.Member.OrgID, o.Member.Email, "account.prefs_change", t0) {
+		t.Error("change not audited")
+	}
+	if p := prefs(o.Owner); p["menu_style"] != "tree" || p["menu_sort"] != "manual" {
+		t.Errorf("another account got them too: %v", p)
+	}
+	// a value written past the API is not passed on
+	if _, err := testDB.Exec(context.Background(), `UPDATE users SET prefs = '{"menu_style":"<img src=x>","menu_sort":7,"x":1}' WHERE id = $1`, o.Admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p := prefs(o.Admin); p["menu_style"] != "tree" || p["menu_sort"] != "manual" || len(p) != 2 {
+		t.Errorf("unknown stored values: %v", p)
+	}
+}

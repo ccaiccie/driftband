@@ -16,12 +16,20 @@ the browser.
 
 - **Smoke graphs**: percentile bands, loss-coloured median, drag to zoom,
   synchronised cursors, live mode, dark and light themes.
-- **Host tree** with folders, drag and drop, per-host probe profiles
-  (interval, pings per cycle, packet size) and import of a SmokePing
-  `Targets` configuration.
+- **Host menu** with folders and the health of every host and folder: three
+  layouts (tree, accordion, list), sorting (your own order by drag and
+  drop, name, address, problems first) and a filter; per-host probe
+  profiles (interval, pings per cycle, packet size) and import of a
+  SmokePing `Targets` configuration.
 - **Alerts** on packet loss or latency with hold times, hysteresis and flap
   suppression, delivered to Telegram, Slack, Microsoft Teams or email, or
   mirrored as problems in [Zabbix](docs/zabbix/README.md).
+- **Working with alerts**: acknowledge an alert so the team knows who has
+  it and its reminders stop; maintenance windows keep planned work from
+  alerting at all.
+- **Route tracing**: a rule can trace the route to a host when it starts
+  alerting, so the alert says where the answers stop and whether the path
+  changed; any host can be traced on request.
 - **Organizations and roles**, invitations, single sign-on with Google and
   Microsoft Entra ID, two-factor sign-in (security keys, passkeys, TOTP),
   an audit log of every action.
@@ -66,7 +74,7 @@ docker compose up -d --build
 
 | | |
 |---|---|
-| [Configuration](docs/CONFIGURATION.md) | every setting, reverse proxy examples, registration and invitations, single sign-on, Turnstile, monitoring, backups, upgrades |
+| [Configuration](docs/CONFIGURATION.md) | every setting, reverse proxy examples, registration and invitations, single sign-on, Turnstile, route tracing, monitoring, backups, upgrades |
 | [Zabbix](docs/zabbix/README.md) | Driftband alerts as problems in Zabbix, with the template to import |
 | [Architecture](docs/ARCHITECTURE.md) | the components of the system and how a measurement travels through them |
 | [Docker image](docs/dockerhub/README.md) | compose file, tags, container hardening |

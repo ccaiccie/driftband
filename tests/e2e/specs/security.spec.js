@@ -51,10 +51,12 @@ test.describe("browser security @security", () => {
     await page.request.post("/api/notify/rules", { data: { name: XSS[3], enabled: true, node_id: null, metric: "loss", threshold: 50, recover_threshold: 10, for_minutes: 2, recover_minutes: 2, notify_recovery: true, repeat_minutes: 0, flap_transitions: 4, flap_window_minutes: 60, channel_ids: [] } });
     const errors = watchConsole(page);
     await page.reload();
+    // folders start closed: opening this one shows its four hosts
+    await expect(page.locator(".tree-row .tname")).toHaveCount(1);
+    await page.locator(".tree-row").first().click();
     await expect(page.locator(".tree-row .tname")).toHaveCount(5);
     const names = await page.locator(".tree-row .tname").allTextContents();
     for (const p of XSS) expect(names).toContain(p);
-    await page.locator(".tree-row").first().click();
     await expect(page.locator(".chart-card")).toHaveCount(4);
     const labels = (await page.locator(".chart-card .label-line").allTextContents()).join("\n");
     for (const p of XSS) expect(labels).toContain(p);

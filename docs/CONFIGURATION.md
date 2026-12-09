@@ -28,6 +28,8 @@ web interface.
 | `SSO_ENTRA_TENANT_ID`, `SSO_ENTRA_CLIENT_ID`, `SSO_ENTRA_CLIENT_SECRET` | no | none | Turn on "Sign in with Microsoft" for one Microsoft Entra ID tenant: its directory (tenant) ID and the client ID and secret of an app registration. |
 | `SSO_ENTRA_AUTHORITY` | no | `https://login.microsoftonline.com` | Sign-in endpoint of a national cloud, for example `https://login.microsoftonline.us`. |
 | `NOTIFY_PRIVATE_TARGETS` | no | `no` | `yes` lets notification channels reach private addresses, for example a Zabbix server on your network. See [Notifications to internal systems](#notifications-to-internal-systems). |
+| `TRACEROUTE` | no | `yes` | `no` turns route tracing off. See [Route tracing](#route-tracing). |
+| `TRACE_FIRST_HOP` | no | `1` | The hop route traces start at. A higher number leaves the first hops, which are your own network, out of what the organizations of the instance see. |
 | `TEST_INSTANCE` | no | `no` | `yes` turns on limits meant for a public demo: 10 hosts per organization, probe interval of at least 60 s, packets of at most 56 bytes. |
 
 ### `SECRET_KEY`
@@ -425,6 +427,27 @@ services:
 
 Zabbix has its own guide: [Driftband alerts in Zabbix](zabbix/README.md),
 with the template to import.
+
+## Route tracing
+
+Driftband can trace the route to a host: which routers answer on the way.
+An alert rule with "Trace the route when the alert fires" does it when it
+starts alerting for a host, and the alert then says where the answers stop
+and whether the path differs from the last trace that reached the host.
+Anyone in an organization can also trace one of its hosts on request (the
+Route button on the dashboard and on the Active Alerts page).
+
+A trace is run by `traceroute` inside the container, in its ICMP mode,
+without privileges (the same sysctl that fping relies on). It sends one
+probe per hop for at most 20 hops. One host is traced at most once in 30
+seconds and at most four traces run at a time; the 50 newest traces of a
+host are kept, for 90 days.
+
+The first hops of every trace are the network the instance itself sits in.
+On an instance you share with other organizations, set `TRACE_FIRST_HOP`
+to the first hop that is not yours (look at a trace to find it): traces
+then start there, and the hops before it are neither probed nor shown.
+`TRACEROUTE=no` turns tracing off for the whole instance.
 
 ## Data and retention
 

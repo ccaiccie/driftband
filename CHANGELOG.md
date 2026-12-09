@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- Dependencies: golang.org/x/crypto 0.61.0, x/image 0.49.0, x/sys 0.51.0
+  and x/text 0.45.0.
+
 ## [0.2.1] - 2026-12-07
 
 ### Security
